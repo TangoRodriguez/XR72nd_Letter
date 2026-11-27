@@ -10,3 +10,6 @@
 ## Shared and personal markers
 - Shared marker list is stored at letters/data/master-markers.json, public image assets only (no letters or keys). In the Studio use the shared controls and publish once; every reader with shared markers enabled fetches the current list. Personal images and per-letter shared-marker toggle are encrypted in each letter. Up to four of each. Different aspect ratios render without stretching, but use matching rule positions to align text.
 - Playback slider 0.5–2.5× affects character, punctuation and line delays; applies to preview and AR, stored in each encrypted letter on publish. Existing individual links unchanged.
+
+## Camera / paper geometry update
+The default Daiso sheet has 15 ruled lines. New source image is rectified from IMG_2983, with IMG_2984 used to confirm rule positions; IMG_2985 is partly out of frame and not used as a full image target. Geometry mode detects a bright convex quadrilateral and the expected rule profile and uses a projective CSS matrix. Dark contrasting surfaces and all four visible corners are recommended. It is not a security check or a universal image recognizer. Image tracking remains separately available. The editor preserves content during layout reset and ignores blank-space taps. Physical mobile-camera behavior still needs testing.
