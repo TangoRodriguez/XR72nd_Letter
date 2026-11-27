@@ -6,3 +6,7 @@
 - Reader compiles marker data in browser on AR start. Letter appears one character at a time after target detection; pause on lost target, then resume. Preview can animate without camera. Uses existing Zen Kurenaido font.
 - GitHub Pages is static. To publish edits from studio, enter a fine-grained PAT limited to this repository with Contents read/write. It is held only in page memory and sent only to GitHub API; do not put it in source or chat. Alternatively download encrypted JSON and upload it to letters/data. GitHub Pages deployment follows commit. NFC link stays the same. New letters require the private studio URL and direct publish to update the encrypted studio index.
 - No device camera test was performed here. Anyone holding a reader link can decrypt that letter; possession of the studio link permits reading all six. Git retains old ciphertext revisions. No tracking/analytics.
+
+## Shared and personal markers
+- Shared marker list is stored at letters/data/master-markers.json, public image assets only (no letters or keys). In the Studio use the shared controls and publish once; every reader with shared markers enabled fetches the current list. Personal images and per-letter shared-marker toggle are encrypted in each letter. Up to four of each. Different aspect ratios render without stretching, but use matching rule positions to align text.
+- Playback slider 0.5–2.5× affects character, punctuation and line delays; applies to preview and AR, stored in each encrypted letter on publish. Existing individual links unchanged.
