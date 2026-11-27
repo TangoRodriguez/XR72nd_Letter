@@ -1,9 +1,8 @@
 # XR Letter Studio
-Existing /index.html remains unchanged.
-- Studio: /letters/?edit=1
-- Reader: /letters/#<random id>.<AES key>
-- Marker image: full, flat print design, sufficient asymmetric high-contrast details distributed around edges. Upload in Studio; click/drag each horizontal line on canvas; coordinates normalized to image. No printed body required.
-- Drafts stored in IndexedDB on current browser. Private backup includes keys and plaintext: do not commit it. No admin authentication/server; other browsers have separate local drafts.
-- Preview compiles MindAR 1.2.5 in browser, camera needs HTTPS and user permission. For release, export encrypted JSON and upload only that file to letters/data/ in GitHub main. Wait for Pages deployment then test exact reader URL on phone before writing to NFC. Same id/key for revisions; replace same file. Link is bearer access, anyone with full URL can read it, and old encrypted revisions remain in Git history. No plaintext recipient or text in Git.
-- Existing font Zen Kurenaido via same Google Fonts stylesheet. Canvas rendering shared by editor and viewer. AR plane matches target image aspect ratio. No camera uploads. External CDN/font assets need network.
-- Real marker and mobile validation pending. Use a flat print; a photo with perspective, crop or border mismatch will cause displacement. For long letters use multiple separate sheets/links or reduce content; check line overlap and edge overflow in preview.
+- Original index.html is unchanged.
+- Six encrypted letters and encrypted studio index are deployed under letters/data. Individual URLs use random id + AES-256-GCM key in the fragment; the private studio URL uses #studio=<key>. Do not share the studio URL, token, backup, or other recipients' links.
+- First load on the private studio URL imports all six. Draft edits are stored locally in IndexedDB; published values are fetched for missing drafts. To reset a browser's local drafts, back them up and clear this site's storage.
+- Marker photo is a perspective-rectified, lighting-normalized, 300x386 approximation from the supplied paper photo. Occluded edges were filled by reflection. Real-world tracking quality is not established; replace with a sharp straight-on photo of the bare flat letter. Up to 4 same-aspect marker images per letter; add/remove/replace from studio. If none, paper preview remains.
+- Reader compiles marker data in browser on AR start. Letter appears one character at a time after target detection; pause on lost target, then resume. Preview can animate without camera. Uses existing Zen Kurenaido font.
+- GitHub Pages is static. To publish edits from studio, enter a fine-grained PAT limited to this repository with Contents read/write. It is held only in page memory and sent only to GitHub API; do not put it in source or chat. Alternatively download encrypted JSON and upload it to letters/data. GitHub Pages deployment follows commit. NFC link stays the same. New letters require the private studio URL and direct publish to update the encrypted studio index.
+- No device camera test was performed here. Anyone holding a reader link can decrypt that letter; possession of the studio link permits reading all six. Git retains old ciphertext revisions. No tracking/analytics.
