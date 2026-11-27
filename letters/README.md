@@ -19,3 +19,8 @@ The default Daiso sheet has 15 ruled lines. New source image is rectified from I
 - Paper recognition combines several chroma masks, multiple luminance thresholds and local line contrast. The last pose is a candidate only if revalidated in the current frame. Photos 2983/2984 and screenshot 2988 were tested at 640-pixel working scale; photo 2985 is cropped and rejected.
 - IME composition never rewrites the focused row input; row and bulk edits synchronize, pending bulk edits are explicit and cannot be accidentally published. Local draft saves are serialized/coalesced.
 - Publish verifies the GitHub contents readback, then separately compares the deployed decrypted letter and studio index. The verify button can check Pages later without a GitHub token. Existing keys and ciphertext files are not modified by this software update.
+
+## v7 unified reader and image saving
+- One reader button. For the default Daiso marker, geometry detection is tried first; if it has not acquired a target after 8.5 seconds, it stops that camera session and tries image tracking. Other marker configurations start image tracking directly. The two engines are not run concurrently. Live mobile switching still needs testing.
+- Preview is centered in the visible viewport. On completion an actual full-resolution PNG image (1800 px wide) replaces the canvas, supporting native long-press saving. Save button uses file sharing where supported, otherwise download; the saved image always contains the entire letter. No image is uploaded. Existing URL and encrypted data unchanged.
+- Token creation instructions link to GitHub's fine-grained PAT page. Limit the token to XR72nd_Letter, Contents read/write, short expiry.
