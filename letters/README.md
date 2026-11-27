@@ -13,3 +13,9 @@
 
 ## Camera / paper geometry update
 The default Daiso sheet has 15 ruled lines. New source image is rectified from IMG_2983, with IMG_2984 used to confirm rule positions; IMG_2985 is partly out of frame and not used as a full image target. Geometry mode detects a bright convex quadrilateral and the expected rule profile and uses a projective CSS matrix. Dark contrasting surfaces and all four visible corners are recommended. It is not a security check or a universal image recognizer. Image tracking remains separately available. The editor preserves content during layout reset and ignores blank-space taps. Physical mobile-camera behavior still needs testing.
+
+## v6 reliability fixes
+- Display/preview uses a separately stored full-color rectified photograph (440×566 WebP); default marker compilation also uses this source rather than the old highly compressed monochrome file. No paper background is painted in live AR.
+- Paper recognition combines several chroma masks, multiple luminance thresholds and local line contrast. The last pose is a candidate only if revalidated in the current frame. Photos 2983/2984 and screenshot 2988 were tested at 640-pixel working scale; photo 2985 is cropped and rejected.
+- IME composition never rewrites the focused row input; row and bulk edits synchronize, pending bulk edits are explicit and cannot be accidentally published. Local draft saves are serialized/coalesced.
+- Publish verifies the GitHub contents readback, then separately compares the deployed decrypted letter and studio index. The verify button can check Pages later without a GitHub token. Existing keys and ciphertext files are not modified by this software update.
