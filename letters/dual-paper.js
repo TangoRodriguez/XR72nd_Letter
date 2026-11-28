@@ -7,19 +7,29 @@ const refs=[
 ['feather','iqC0o7amn5Cgrqewobickrq9va65tqm0t6WpqrKmprSuvba4v8DBwcK/srq+ub29tqGjsLW/v8DAwcPDvKijvpectbq/vr+/wcHCtcHBubysuL2+vr6/v8DBwrvCwr+4p7q+vr++v8DAwMDAwcO/trC6vr6/v7/AwMDAwMHDv7Olrr29vr+/v8DBwcHBw8Gzqq6+vr6/v7+/wcHBwsS/rpq3v76/v7+/wMHBwcPFurOctL6/v7+/wMHBwcHCxb+rlrK7vr/AwL/BwcHBw8TDtJmstr3AwMDAwMHBwcLEw6qWrLC4vb/AwcHCwsLCxMG2l6utsLa5vcDAwcHBw8TDqpirrK2vsLa+wMDAwcTFwrqWqqysrq6wuL/AwMHDxMOsmqqtrK6trrO7usHBw8TDvpmrrK2ura+ws7a8uMXGxLGdq6ysrZ6lmaGsrrrDxcXBiKKunKuZoZWYnZysm62fjw==']];
 function decode(s){let out=[],n=0,b=0;for(const c of s.replace(/=+$/,'')){b=b<<6|alphabet.indexOf(c);n+=6;if(n>=8){n-=8;out.push(b>>n&255)}}if(out.length!==W*H)throw Error('Reference length '+out.length);return out}
 const models=refs.map(([family,s])=>({family,feat:features(decode(s))}));
+
+const blueRefs=[
+'fH1+fn5/jpeIhYaGhISRkX6Af42Dh5GIh5uRjouYmYl+gIaGgYB/fn+DioWBgYB+gJmVioaAgICAgIGBgYqPfpGahIKAgICAgICAiIGBhX+Eg4CAgICAgICAgIWAgIJ+foF/gICAgICAgICAgICCf36AfoCAgICAgICAgICAgn9/h3+AgICAgIGBgICAgIKAf4d+gICAgIGCgoGAgICDgH+AfoCAgICBgoKBgICAhIB/gn6AgICAgYGCgYCAgIOAfn9+gICAgICAgICAgICBfn6BfoCAgICAgICAgICAgn9+f35+gICAgICAgICAgIJ+fn9+fn6AgICAgICAgICBfn1/fn5+foCAgIB/f3+AgX5+gH5+fn5+fn9/fn5+f4F+fYB+fn5+fn5+gX5+fn5/fXx/fn5+fn5+f4eChH5+gH1+gH9/gIyGkIyHjIR/f398fH1+fX5+gIF+fn59fn59fQ==',
+'goGBgICAjpaIg4aIhoiVmIGCgo6FiJKLiZySjo6YmImBgYiHgYCAgICDioSCg4GChJqWjIeAgICAgICBgoyQgpSahYKAgICAgICAiIGBhoSIg4CAgICAgICAgIWAgIKDgoKAgICAgICAgICAgICDg4KCgICAgICAgICAgICBg4SDiYCAgICAgYGBgICBgYOEg4mAgICAgYGBgYGBgIGEhISDgICAgICAgIGBgYGBhYOCg4CAgICAgICBgICBgYSEg4KAgICAgICAgYGBgYGDhIOEgYCAgICBgYGBgIGAgoSDgoGBgYGAgYCAgIGAgIKEg4KAgYGAgICAgICAgICDhIOBgIGAgICAgICAgICAg4SEgoCAgICAgICAgICAgIOFg4OAgICAgICBhoCAgICCg4OCgIGBgYCBg4mGiICBgoSDhIODg5CLlo+LkIeCgoKDhoSDhIOEhIWEhIWEhYSGiQ==',
+'hYOCg4KFkpqLh4uJh4mVk4KCgo+FiJKKiJqSjYuWl4SCg4mIgYCAgICCiYWCg4J9hJuZjIiAgICAgH+AgoqQfpSdhoOAgICAgICAiIGAhH6IhICAgICAgICAgIR/gIF+g4OAgICAgICAgICAgICAf4KCgICAgICAgICAgICAgYCCiYCAgICAgICAgICAgIGAg4qAgICAgICAgICAgICDgYWDgICAgICAgICAgICAhIKGhYCAgICAgICAgICAgIGCh4SBgICAgICAgICAgICBgoeGgoGAgICAgICAgICAgYKHh4aCgYGAgICAgICAgIKBh4eGhYOCgYCAgICAgICCgoiHhoaGhIKAgICAgICAgYKIh4aGhoaEgYCAgICAgIGDh4iGhoaGhoSChYCAgICBgoeHhoaGh4aGhomFh4CBgoGHh4aGh5SPmZONkIaBgYGBiIeGh4aHiIiHhYOCgYGAfw=='
+].map(s=>centerBlue(decode(s)));
+function centerBlue(a){const center=[];for(let y=7;y<17;y++)for(let x=4;x<12;x++)center.push(a[y*W+x]);center.sort((a,b)=>a-b);const baseline=center[center.length>>1];return Array.from(a,v=>Math.max(0,Math.min(40,v-baseline)))}
+function blueCorr(a,b,start,end){let ab=0,aa=0,bb=0;for(let i=start;i<end;i++){ab+=a[i]*b[i];aa+=a[i]*a[i];bb+=b[i]*b[i]}return ab/Math.sqrt(Math.max(1,aa*bb))}
+function blueSimilarity(a){const f=centerBlue(a);if(Math.max(...f.slice(0,6*W))<4||Math.max(...f.slice(17*W))<3)return -1;let best=-1;for(const b of blueRefs){const whole=blueCorr(f,b,0,W*H),top=blueCorr(f,b,0,6*W),bottom=blueCorr(f,b,17*W,22*W);if(top>=.57&&bottom>=.53&&whole>=.65)best=Math.max(best,.5*whole+.25*top+.25*bottom)}return best}
+
 function features(a){let out=[];for(let y=0;y<H;y++)for(let x=0;x<W-1;x++)out.push(a[y*W+x+1]-a[y*W+x]);for(let y=0;y<H-1;y++)for(let x=0;x<W;x++)out.push(a[(y+1)*W+x]-a[y*W+x]);return out}
 function corr(a,b){let ab=0,aa=0,bb=0;for(let i=0;i<a.length;i++){const v=Math.max(-18,Math.min(18,a[i])),u=Math.max(-18,Math.min(18,b[i]));if(Math.abs(u)<3)continue;ab+=v*u;aa+=v*v;bb+=u*u}return ab/Math.sqrt(Math.max(1,aa*bb))}
 
 // Fit each printed inner border independently. The corners of the outer page
 // are recovered by extrapolating the perspective transform of that frame.
-function refineFrame(g,w,h,q,family){
+function refineFrame(g,w,h,q,family,blue=null){
  const m=old.homography(q);if(!m)return null;
  const x0=family==='feather'?.072:.08,x1=1-x0,y0=family==='feather'?.052:.06,y1=.94;
  const ends=[[x0,y0,x1,y0],[x1,y0,x1,y1],[x1,y1,x0,y1],[x0,y1,x0,y0]];
  const sample=(x,y)=>{if(x<1||y<1||x>=w-2||y>=h-2)return NaN;const i=x|0,j=y|0,u=x-i,v=y-j,k=j*w+i;return g[k]*(1-u)*(1-v)+g[k+1]*u*(1-v)+g[k+w]*(1-u)*v+g[k+w+1]*u*v};
  const span=Math.min(Math.hypot(q[1].x-q[0].x,q[1].y-q[0].y),Math.hypot(q[2].x-q[3].x,q[2].y-q[3].y));
  if(span<55)return null;
- const radius=Math.max(5,Math.min(28,Math.round(span*.075))),band=Math.max(2,Math.min(5,span*.009));
+ const radius=Math.max(5,Math.min(28,Math.round(span*(family==='feather'?.045:.075)))),band=Math.max(2,Math.min(5,span*.009));
  function fit(points){if(points.length<8)return null;let sx=0,sy=0,sxx=0,sxy=0;for(const p of points){sx+=p.t;sy+=p.d;sxx+=p.t*p.t;sxy+=p.t*p.d}const n=points.length,den=n*sxx-sx*sx;if(den<1e-5)return null;const b=(n*sxy-sx*sy)/den,a=(sy-b*sx)/n;return {a,b}}
  const lines=[];
  for(const [u,v,uu,vv] of ends){
@@ -31,7 +41,7 @@ function refineFrame(g,w,h,q,family){
     const cx=x+nx*d,cy=y+ny*d,mid=sample(cx,cy),left=sample(cx-nx*band,cy-ny*band),right=sample(cx+nx*band,cy+ny*band);
     // A printed dark stroke has brighter paper on BOTH sides; a shadow
     // boundary or the edge of the table generally does not.
-    const val=Math.min(left-mid,right-mid)-Math.abs(d)*.045;
+    let val=Math.min(left-mid,right-mid)-Math.abs(d)*.08;if(family==='feather'&&blue){const at=(x,y)=>blue[Math.round(y)*w+Math.round(x)];const c=at(cx,cy),a=at(cx-nx*band,cy-ny*band),b=at(cx+nx*band,cy+ny*band);const chrom=Math.min(c-a,c-b);if(Number.isFinite(chrom))val=.45*val+1.35*chrom-Math.abs(d)*.035}
     if(val>best){best=val;offset=d}
    }
    if(best>=1.35)pts.push({t,d:offset});
@@ -59,21 +69,23 @@ function refineFrame(g,w,h,q,family){
 
 function detect(g,w,h,rgba,prior,priorFamily,localOnly=false){
  const {homography,project}=old,n=w*h;if(n<100)return null;const hist=new Uint32Array(256);for(const v of g)hist[v]++;let lo=0,hi=255,c=0;while(lo<255&&(c+=hist[lo])<n*.025)lo++;c=0;while(hi>0&&(c+=hist[hi])<n*.025)hi--;if(hi-lo>=12&&hi<140)g=Uint8Array.from(g,v=>Math.max(0,Math.min(255,v*210/hi)));
+ const blue=rgba&&rgba.length===n*4?Float32Array.from({length:n},(_,i)=>(rgba[4*i+1]+rgba[4*i+2])*.5-rgba[4*i]):null;
  function sample(x,y){if(x<0||y<0||x>=w-1||y>=h-1)return -1;let ix=x|0,iy=y|0,fx=x-ix,fy=y-iy,k=iy*w+ix;return g[k]*(1-fx)*(1-fy)+g[k+1]*fx*(1-fy)+g[k+w]*(1-fx)*fy+g[k+w+1]*fx*fy}
  function grid(q){const m=homography(q);if(!m)return null;let a=new Float32Array(W*H);for(let y=0;y<H;y++)for(let x=0;x<W;x++){let s=0;for(const dy of [-.30,0,.30])for(const dx of [-.30,0,.30]){let p=project(m,(x+.5+dx)/W,(y+.5+dy)/H),v=sample(p.x,p.y);if(v<0)return null;s+=v}a[y*W+x]=s/9}return features(a)}
  function goldScore(q){const m=homography(q);if(!m)return -1;const profile=[];for(let i=0;i<=240;i++){let v=0;for(let j=0;j<15;j++){let p=project(m,.22+j*.56/14,i/240),s=sample(p.x,p.y);if(s<0)return -1;v+=s/15}profile.push(v)}let best=-1;for(const phase of [-1,0,1]){let count=0,sum=0,offset=0;for(let i=0;i<15;i++){const k=Math.round((.185+i*.0474)*240)+phase;let peak=0,at=0;for(let d=-1;d<=1;d++){const j=k+d,v=(profile[j-3]+profile[j+3])/2-profile[j];if(v>peak){peak=v;at=d}}if(peak>=1.25)count++;sum+=Math.min(8,peak);offset+=Math.abs(at)}if(count>=10)best=Math.max(best,.40+count*.026+sum/1200-offset*.002)}return best}
- function quality(q,family){const f=grid(q);if(!f)return -1;const c=Math.max(...models.filter(r=>r.family===family).map(r=>corr(f,r.feat)));if(family==='gold'){const g=goldScore(q);return g<0||c<.26?-1:g+Math.max(0,c)*.1}return c}
+ function featherChroma(q){if(!blue)return -1;const m=homography(q);if(!m)return -1;const a=new Float32Array(W*H);for(let y=0;y<H;y++)for(let x=0;x<W;x++){let v=0;for(const dy of [-.24,.24])for(const dx of [-.24,.24]){const p=project(m,(x+.5+dx)/W,(y+.5+dy)/H),ix=Math.round(p.x),iy=Math.round(p.y);if(ix<0||iy<0||ix>=w||iy>=h)return -1;v+=blue[iy*w+ix]}a[y*W+x]=v*.25}return blueSimilarity(a)}
+ function quality(q,family){let b=0;if(family==='feather'&&blue){b=featherChroma(q);if(b<0)return -1}const f=grid(q);if(!f)return -1;const c=Math.max(...models.filter(r=>r.family===family).map(r=>corr(f,r.feat)));if(family==='gold'){const g=goldScore(q);return g<0||c<.26?-1:g+Math.max(0,c)*.1}return blue?.length?(.75*b+.25*Math.max(0,c)):c}
  let best=null,feather=null;
  function consider(q,family){if(q.some(p=>p.x<0||p.y<0||p.x>=w-1||p.y>=h-1))return;let z=quality(q,family);const rw=(Math.hypot(q[1].x-q[0].x,q[1].y-q[0].y)+Math.hypot(q[2].x-q[3].x,q[2].y-q[3].y))/2,rh=(Math.hypot(q[3].x-q[0].x,q[3].y-q[0].y)+Math.hypot(q[2].x-q[1].x,q[2].y-q[1].y))/2;z-=.35*Math.abs(Math.log(rh/rw/(family==='feather'?490/360:386/300)));if(family==='feather'&&z>(feather?.score||.60))feather={q,m:homography(q),family,score:z};if(z>(best?.score||.36))best={q,m:homography(q),family,score:z}}
  function lines(vertical){let len=vertical?w:h,span=vertical?h:w,results=[],edges=[];for(let y=2;y<h-2;y+=2)for(let x=2;x<w-2;x+=2){let k=y*w+x,dx=g[k+2]-g[k-2],dy=g[k+2*w]-g[k-2*w],a=vertical?Math.abs(dx):Math.abs(dy),b=vertical?Math.abs(dy):Math.abs(dx);if(a>=3&&a>=b*.8)edges.push([vertical?x:y,vertical?y:x,Math.min(a,45)])}
  for(let angle=-24;angle<=24;angle+=3){let slope=Math.tan(angle*Math.PI/180),pad=Math.ceil(span*.3),acc=new Float32Array(len+2*pad);for(const [u,v,a] of edges){let i=Math.round(u-slope*(v-span/2))+pad;if(i>0&&i<acc.length-1){acc[i]+=a;acc[i-1]+=a*.45;acc[i+1]+=a*.45}}for(let i=2;i<acc.length-2;i++)if(acc[i]>60&&acc[i]>=acc[i-1]&&acc[i]>=acc[i+1])results.push({u:i-pad,s:slope,v:acc[i]})}
  results.sort((a,b)=>b.v-a.v);let selected=[];for(const r of results){if(r.u<-.1*len||r.u>1.1*len||selected.some(z=>Math.abs(z.u-r.u)<len*.035&&Math.abs(z.s-r.s)<.20))continue;selected.push(r);if(selected.length===12)break}return selected}
  function intersection(v,b){let x=(v.u+v.s*(b.u-h/2-b.s*w/2))/(1-v.s*b.s);return{x,y:b.u+b.s*(x-w/2)}}
- function refineResult(r){if(!r)return null;const q=refineFrame(g,w,h,r.q,r.family);if(!q)return r;const z=quality(q,r.family);if(z<Math.max(r.family==='gold'?.60:.48,r.score-.18))return r;return {...r,q,m:homography(q),refined:true}}
+ function refineResult(r){if(!r)return null;const q=refineFrame(g,w,h,r.q,r.family,blue);if(!q)return r;const z=quality(q,r.family);if(z<Math.max(r.family==='gold'?.60:.62,r.score-(r.family==='feather'?.035:.12)))return r;return {...r,q,m:homography(q),refined:true}}
  // Revalidate a small neighborhood of the last pose before expensive full-frame search.
  if(prior&&prior.length===4&&priorFamily){
-  const fitted=refineFrame(g,w,h,prior,priorFamily);
-  if(fitted){consider(fitted,priorFamily);const p=priorFamily==='feather'?feather:best;if(p&&p.score>=(priorFamily==='feather'?.64:.67))return {...p,refined:true}}
+  const fitted=refineFrame(g,w,h,prior,priorFamily,blue);
+  if(fitted){consider(fitted,priorFamily);const p=priorFamily==='feather'?feather:best;if(p&&p.score>=(priorFamily==='feather'?.68:.67)&&p.score>=quality(prior,priorFamily)-.025)return {...p,refined:true}}
   const center={x:prior.reduce((s,p)=>s+p.x,0)/4,y:prior.reduce((s,p)=>s+p.y,0)/4};
   const step=Math.max(2,Math.round(Math.min(w,h)*.009));
   for(const scale of [1,.98,1.02])for(const dy of [-step,0,step])for(const dx of [-step,0,step]){
@@ -87,8 +99,8 @@ function detect(g,w,h,rgba,prior,priorFamily,localOnly=false){
  const vs=lines(true),hs=lines(false),pairs=(ls,len)=>ls.flatMap((a,i)=>ls.slice(i+1).map(b=>a.u<b.u?[a,b]:[b,a])).filter(([a,b])=>b.u-a.u>len*.22&&Math.abs(a.s-b.s)<.24);
  for(const [l,r] of pairs(vs,w))for(const [t,b] of pairs(hs,h)){let q=[intersection(l,t),intersection(r,t),intersection(r,b),intersection(l,b)];let dx=(Math.hypot(q[1].x-q[0].x,q[1].y-q[0].y)+Math.hypot(q[2].x-q[3].x,q[2].y-q[3].y))/2,dy=(Math.hypot(q[3].x-q[0].x,q[3].y-q[0].y)+Math.hypot(q[2].x-q[1].x,q[2].y-q[1].y))/2;if(dy/dx<.95||dy/dx>1.95||dx*dy<n*.09)continue;let m=homography(q);if(!m)continue;for(const [family,x,y,yy] of [['gold',.08,.06,.94],['feather',.072,.052,.94]]){let a=-x/(1-2*x),c=(1-x)/(1-2*x),d=-y/(yy-y),e=(1-y)/(yy-y);consider([[a,d],[c,d],[c,e],[a,e]].map(([x,y])=>project(m,x,y)),family);if(family==='gold')consider(q,family)}}
  if(prior)for(const family of ['gold','feather'])consider(prior,family);
- if(feather&&feather.score>=.64)return refineResult(feather);if(best&&best.score>.66&&best.family==='gold')return refineResult(best);
+ if(feather&&feather.score>=.66)return refineResult(feather);if(best&&best.score>.66&&best.family==='gold')return refineResult(best);
  const fallback=old.detect(g,w,h,rgba,prior);if(fallback){consider(fallback.q,'gold');consider(fallback.q,'feather')}
  return refineResult(feather&&feather.score>=.64?feather:best&&best.family==='gold'&&best.score>.66?best:null);
 }
-window.XRPaper={...old,detect,refineFrame};})();
+window.XRPaper={...old,detect,refineFrame,blueSimilarity};})();
