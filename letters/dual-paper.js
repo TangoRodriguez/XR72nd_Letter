@@ -9,7 +9,7 @@ function decode(s){let out=[],n=0,b=0;for(const c of s.replace(/=+$/,'')){b=b<<6
 const models=refs.map(([family,s])=>({family,feat:features(decode(s))}));
 function features(a){let out=[];for(let y=0;y<H;y++)for(let x=0;x<W-1;x++)out.push(a[y*W+x+1]-a[y*W+x]);for(let y=0;y<H-1;y++)for(let x=0;x<W;x++)out.push(a[(y+1)*W+x]-a[y*W+x]);return out}
 function corr(a,b){let ab=0,aa=0,bb=0;for(let i=0;i<a.length;i++){const v=Math.max(-18,Math.min(18,a[i])),u=Math.max(-18,Math.min(18,b[i]));if(Math.abs(u)<3)continue;ab+=v*u;aa+=v*v;bb+=u*u}return ab/Math.sqrt(Math.max(1,aa*bb))}
-function detect(g,w,h,rgba,prior){
+function detect(g,w,h,rgba,prior,priorFamily,localOnly=false){
  const {homography,project}=old,n=w*h;if(n<100)return null;const hist=new Uint32Array(256);for(const v of g)hist[v]++;let lo=0,hi=255,c=0;while(lo<255&&(c+=hist[lo])<n*.025)lo++;c=0;while(hi>0&&(c+=hist[hi])<n*.025)hi--;if(hi-lo>=12&&hi<140)g=Uint8Array.from(g,v=>Math.max(0,Math.min(255,v*210/hi)));
  function sample(x,y){if(x<0||y<0||x>=w-1||y>=h-1)return -1;let ix=x|0,iy=y|0,fx=x-ix,fy=y-iy,k=iy*w+ix;return g[k]*(1-fx)*(1-fy)+g[k+1]*fx*(1-fy)+g[k+w]*(1-fx)*fy+g[k+w+1]*fx*fy}
  function grid(q){const m=homography(q);if(!m)return null;let a=new Float32Array(W*H);for(let y=0;y<H;y++)for(let x=0;x<W;x++){let s=0;for(const dy of [-.30,0,.30])for(const dx of [-.30,0,.30]){let p=project(m,(x+.5+dx)/W,(y+.5+dy)/H),v=sample(p.x,p.y);if(v<0)return null;s+=v}a[y*W+x]=s/9}return features(a)}
@@ -21,6 +21,18 @@ function detect(g,w,h,rgba,prior){
  for(let angle=-24;angle<=24;angle+=3){let slope=Math.tan(angle*Math.PI/180),pad=Math.ceil(span*.3),acc=new Float32Array(len+2*pad);for(const [u,v,a] of edges){let i=Math.round(u-slope*(v-span/2))+pad;if(i>0&&i<acc.length-1){acc[i]+=a;acc[i-1]+=a*.45;acc[i+1]+=a*.45}}for(let i=2;i<acc.length-2;i++)if(acc[i]>60&&acc[i]>=acc[i-1]&&acc[i]>=acc[i+1])results.push({u:i-pad,s:slope,v:acc[i]})}
  results.sort((a,b)=>b.v-a.v);let selected=[];for(const r of results){if(r.u<-.1*len||r.u>1.1*len||selected.some(z=>Math.abs(z.u-r.u)<len*.035&&Math.abs(z.s-r.s)<.20))continue;selected.push(r);if(selected.length===12)break}return selected}
  function intersection(v,b){let x=(v.u+v.s*(b.u-h/2-b.s*w/2))/(1-v.s*b.s);return{x,y:b.u+b.s*(x-w/2)}}
+ // Revalidate a small neighborhood of the last pose before expensive full-frame search.
+ if(prior&&prior.length===4&&priorFamily){
+  const center={x:prior.reduce((s,p)=>s+p.x,0)/4,y:prior.reduce((s,p)=>s+p.y,0)/4};
+  const step=Math.max(2,Math.round(Math.min(w,h)*.009));
+  for(const scale of [1,.98,1.02])for(const dy of [-step,0,step])for(const dx of [-step,0,step]){
+   if(scale!==1&&dx!==0&&dy!==0)continue;
+   consider(prior.map(p=>({x:center.x+(p.x-center.x)*scale+dx,y:center.y+(p.y-center.y)*scale+dy})),priorFamily);
+  }
+  const local=priorFamily==='feather'?feather:best;
+  if(local&&local.family===priorFamily&&local.score>=(priorFamily==='feather'?.64:.67))return local;
+ }
+ if(localOnly)return null;
  const vs=lines(true),hs=lines(false),pairs=(ls,len)=>ls.flatMap((a,i)=>ls.slice(i+1).map(b=>a.u<b.u?[a,b]:[b,a])).filter(([a,b])=>b.u-a.u>len*.22&&Math.abs(a.s-b.s)<.24);
  for(const [l,r] of pairs(vs,w))for(const [t,b] of pairs(hs,h)){let q=[intersection(l,t),intersection(r,t),intersection(r,b),intersection(l,b)];let dx=(Math.hypot(q[1].x-q[0].x,q[1].y-q[0].y)+Math.hypot(q[2].x-q[3].x,q[2].y-q[3].y))/2,dy=(Math.hypot(q[3].x-q[0].x,q[3].y-q[0].y)+Math.hypot(q[2].x-q[1].x,q[2].y-q[1].y))/2;if(dy/dx<.95||dy/dx>1.95||dx*dy<n*.09)continue;let m=homography(q);if(!m)continue;for(const [family,x,y,yy] of [['gold',.08,.06,.94],['feather',.072,.052,.94]]){let a=-x/(1-2*x),c=(1-x)/(1-2*x),d=-y/(yy-y),e=(1-y)/(yy-y);consider([[a,d],[c,d],[c,e],[a,e]].map(([x,y])=>project(m,x,y)),family);if(family==='gold')consider(q,family)}}
  if(prior)for(const family of ['gold','feather'])consider(prior,family);
