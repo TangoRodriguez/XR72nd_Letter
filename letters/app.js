@@ -35,8 +35,8 @@ const FEATHER_MARKER='feather-color.webp', FEATHER_RATIO=980/720, FEATHER_PREVIE
 const sharedPaperSources=[DEFAULT_MARKER,FEATHER_MARKER];
 // Measured physical rule baselines, in percent of the rectified feather sheet.
 const FEATHER_RULES=[21.53,26.73,32.04,37.24,42.45,47.65,52.86,58.06,63.27,68.37,73.78,78.98];
-// Negative gap moves the baseline DOWN in the rectified sheet.
-const FEATHER_BASELINE_GAP=-.47, FEATHER_OLD_GAP=.43;
+// Positive gap places the baseline ABOVE the measured rule.
+const FEATHER_BASELINE_GAP=.58, FEATHER_OLD_GAP=.43;
 function featherUnits(s){return graphemes(s).reduce((n,c)=>n+(/^[\x20-\x7e]$/.test(c)? .62:1),0)}
 function featherMediaDefault(m){return {x:m.x,y:clamp(19.5+(m.y-15.3)*(57.6/66.36),0,100),width:Math.max(3,m.width*.95)}}
 function featherMediaPosition(l,m){return {...featherMediaDefault(m),...l.featherMediaLayout?.[m.id]}}
@@ -74,10 +74,13 @@ function makeFeatherLines(lines,gap=FEATHER_BASELINE_GAP){
 }
 function migrateFeatherDefaults(l){
  if(!Array.isArray(l.featherLines))return makeFeatherLines(l.lines);
- const old=makeFeatherLines(l.lines,FEATHER_OLD_GAP);
  const keys=['text','x','y','size','speed','pause','color'];
  const equal=(a,b,k)=>typeof a[k]==='number'&&typeof b[k]==='number'?Math.abs(a[k]-b[k])<1e-6:a[k]===b[k];
- if(l.featherLines.length===old.length&&l.featherLines.every((r,i)=>keys.every(k=>equal(r,old[i],k))))return l.featherLines.map(r=>({...r,y:clamp(r.y+FEATHER_OLD_GAP-FEATHER_BASELINE_GAP,0,97)}));
+ // Upgrade generated v13 or v14 coordinates once; never overwrite a customized variant.
+ for(const gap of [FEATHER_OLD_GAP,-.47]){
+  const old=makeFeatherLines(l.lines,gap);
+  if(l.featherLines.length===old.length&&l.featherLines.every((r,i)=>keys.every(k=>equal(r,old[i],k))))return l.featherLines.map(r=>({...r,y:clamp(r.y+gap-FEATHER_BASELINE_GAP,0,97)}));
+ }
  return l.featherLines;
 }
 function paperLayout(l,family){
@@ -190,7 +193,7 @@ async function launchPaper(l){
   rawPrior=result.q;foundAt=captured;setFamily(nextFamily);
   if(applyPose(quad))status('手紙を観測中');
  }
- function initWorker(){try{const wk=new Worker('paper-worker.js?v=14');sess.worker=wk;wk.onmessage=({data:d})=>{if(paperSession!==sess||sess.worker!==wk||d.seq!==pending||d.epoch!==epoch)return;pending=0;if(d.error){console.warn(d.error);wk.terminate();sess.worker=null;return}accept(d.result,d.w,d.h,d.captured)};wk.onerror=e=>{console.warn(e);wk.terminate();if(sess.worker===wk){sess.worker=null;pending=0}}}catch(e){console.warn(e);sess.worker=null}}
+ function initWorker(){try{const wk=new Worker('paper-worker.js?v=15');sess.worker=wk;wk.onmessage=({data:d})=>{if(paperSession!==sess||sess.worker!==wk||d.seq!==pending||d.epoch!==epoch)return;pending=0;if(d.error){console.warn(d.error);wk.terminate();sess.worker=null;return}accept(d.result,d.w,d.h,d.captured)};wk.onerror=e=>{console.warn(e);wk.terminate();if(sess.worker===wk){sess.worker=null;pending=0}}}catch(e){console.warn(e);sess.worker=null}}
  initWorker();
  sess.onVisibility=()=>{last=0;if(document.hidden){epoch++;pending=0;candidate=null;poseHistory=[];overlay.hidden=true;quad=null;rawPrior=null;foundAt=0;if(manual)beginManual()}};
  document.addEventListener('visibilitychange',sess.onVisibility);
@@ -231,7 +234,7 @@ const routeAtBoot=location.pathname+location.search+location.hash;
 let routeReloading=false;
 function refreshRoute(force=false){if(routeReloading)return;const changed=routeAtBoot!==location.pathname+location.search+location.hash;if(!force&&!changed)return;routeReloading=true;$('reader').hidden=true;$('studio').hidden=true;$('recipientHeading').textContent='';activeLetter=null;stopAR();stopFlat();location.reload()}
 window.addEventListener('hashchange',()=>refreshRoute());window.addEventListener('popstate',()=>refreshRoute());window.addEventListener('pageshow',e=>refreshRoute(e.persisted&&!new URLSearchParams(location.search).has('edit')));
-async function reader(){ $('reader').hidden=false;$('recipientHeading').textContent='';$('start').disabled=true;$('flat').disabled=true;$('message').textContent='手紙を開いています…';const m=location.hash.match(/^#([0-9a-f]{32})\.([0-9a-f]{64})$/);if(!m){$('message').textContent='手紙専用のリンクから開いてください。';return}try{const res=await fetch('data/'+m[1]+'.json?rev=12&t='+Date.now(),{cache:'no-store'});if(!res.ok)throw Error('手紙が未公開、またはURLが違います。');const l=hydrate(await unseal(await res.json(),m[2]));if(!valid({...l,id:m[1],key:m[2]}))throw Error('手紙データが不正です。');await fontReady(l.lines.map(r=>r.text).join('')).catch(()=>{});if(routeReloading||location.hash!==m[0])return;setupReader(l)}catch(e){if(!routeReloading)$('message').textContent='手紙を開けませんでした。 '+e.message}}
+async function reader(){ $('reader').hidden=false;$('recipientHeading').textContent='';$('start').disabled=true;$('flat').disabled=true;$('message').textContent='手紙を開いています…';const m=location.hash.match(/^#([0-9a-f]{32})\.([0-9a-f]{64})$/);if(!m){$('message').textContent='手紙専用のリンクから開いてください。';return}try{const res=await fetch('data/'+m[1]+'.json?rev=15&t='+Date.now(),{cache:'no-store'});if(!res.ok)throw Error('手紙が未公開、またはURLが違います。');const l=hydrate(await unseal(await res.json(),m[2]));if(!valid({...l,id:m[1],key:m[2]}))throw Error('手紙データが不正です。');await fontReady(l.lines.map(r=>r.text).join('')).catch(()=>{});if(routeReloading||location.hash!==m[0])return;setupReader(l)}catch(e){if(!routeReloading)$('message').textContent='手紙を開けませんでした。 '+e.message}}
 async function studio(){ $('studio').hidden=false;let drafts=(await dbGet()).map(hydrate),current=null,selected=0,im=null,guide=true,drag=null,animation=0,serial=0,busy=false,markerIndex=0;let seed=[];try{seed=await getSeed();const map=new Map(drafts.map(l=>[l.id,l]));for(const l of seed)if(!map.has(l.id))map.set(l.id,structuredClone(l));drafts=[...map.values()];await dbSet(drafts)}catch(e){$('status').textContent='管理データの読み込みに失敗: '+e.message}if(!studioKey)$('adminHint').textContent='6人分を読み込むには専用の管理URLを開いてください。';const paper=$('paper');let selectedMedia='',mediaDrag=null;const status=s=>{$('status').textContent=s;$('publishStatus').textContent=s};let saveWanted=false,saving=null;const save=()=>{saveWanted=true;if(!saving)saving=(async()=>{while(saveWanted){saveWanted=false;await dbSet(structuredClone(drafts))}})().catch(e=>status('下書き保存失敗: '+e.message)).finally(()=>{saving=null;if(saveWanted)save()});return saving};let composing=false,compositionRow=null;
 const featherEditing=()=>!!current&&markerEntries(current)[markerIndex]?.src===FEATHER_MARKER;
 const editLines=()=>current?(featherEditing()?current.featherLines:current.lines):[];
