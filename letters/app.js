@@ -100,20 +100,20 @@ async function launchPaper(l){
  other.onclick=()=>{setARMenu(false);stopAR();$('welcome').hidden=false;launch(l)};
  prev.onclick=()=>{const source=family==='feather'?FEATHER_MARKER:DEFAULT_MARKER;stopAR();$('welcome').hidden=false;setupFlatChoice(l,source,true)};
  function status(text){if($('tracking').textContent!==text)$('tracking').textContent=text}
- function accept(result,w,h){
+ function accept(result,w,h,captured=performance.now()){
   if(!result||manual||document.hidden)return;
-  const t=performance.now(),nextFamily=result.family==='feather'?'feather':'gold',scale=Math.min(host.clientWidth/w,host.clientHeight/h),ox=(host.clientWidth-w*scale)/2,oy=(host.clientHeight-h*scale)/2;
+  const t=performance.now();if(t-captured>900)return;const nextFamily=result.family==='feather'?'feather':'gold',scale=Math.min(host.clientWidth/w,host.clientHeight/h),ox=(host.clientWidth-w*scale)/2,oy=(host.clientHeight-h*scale)/2;
   const next=result.q.map(p=>({x:p.x*scale+ox,y:p.y*scale+oy}));
   const distance=(a,b)=>Math.max(...a.map((p,i)=>Math.hypot(p.x-b[i].x,p.y-b[i].y)));
   const jump=quad&&(nextFamily!==family||distance(next,quad)>host.clientWidth*.12);
   if(!quad||jump){
    if(!candidate||candidate.family!==nextFamily||distance(next,candidate.q)>host.clientWidth*.06){candidate={family:nextFamily,q:next};return}
    quad=next;candidate=null;consecutive=2;
-  }else{candidate=null;quad=next.map((p,i)=>({x:.68*p.x+.32*quad[i].x,y:.68*p.y+.32*quad[i].y}));consecutive++}
-  rawPrior=result.q;foundAt=t;setFamily(nextFamily);
+  }else{candidate=null;const movement=distance(next,quad)/Math.max(1,host.clientWidth),alpha=movement>.018?.94:movement>.006?.82:.48;quad=next.map((p,i)=>({x:alpha*p.x+(1-alpha)*quad[i].x,y:alpha*p.y+(1-alpha)*quad[i].y}));consecutive++}
+  rawPrior=result.q;foundAt=captured;setFamily(nextFamily);
   if(applyPose(quad))status('手紙を観測中');
  }
- function initWorker(){try{const wk=new Worker('paper-worker.js?v=10');sess.worker=wk;wk.onmessage=({data:d})=>{if(paperSession!==sess||sess.worker!==wk||d.seq!==pending||d.epoch!==epoch)return;pending=0;if(d.error){console.warn(d.error);wk.terminate();sess.worker=null;return}accept(d.result,d.w,d.h)};wk.onerror=e=>{console.warn(e);wk.terminate();if(sess.worker===wk){sess.worker=null;pending=0}}}catch(e){console.warn(e);sess.worker=null}}
+ function initWorker(){try{const wk=new Worker('paper-worker.js?v=11');sess.worker=wk;wk.onmessage=({data:d})=>{if(paperSession!==sess||sess.worker!==wk||d.seq!==pending||d.epoch!==epoch)return;pending=0;if(d.error){console.warn(d.error);wk.terminate();sess.worker=null;return}accept(d.result,d.w,d.h,d.captured)};wk.onerror=e=>{console.warn(e);wk.terminate();if(sess.worker===wk){sess.worker=null;pending=0}}}catch(e){console.warn(e);sess.worker=null}}
  initWorker();
  sess.onVisibility=()=>{last=0;if(document.hidden){epoch++;pending=0;candidate=null;overlay.hidden=true;quad=null;rawPrior=null;foundAt=0;if(manual)beginManual()}};
  document.addEventListener('visibilitychange',sess.onVisibility);
@@ -122,11 +122,11 @@ async function launchPaper(l){
   if(lastHost&&lastHost!==hostKey&&!manual){epoch++;pending=0;quad=null;rawPrior=null;candidate=null;overlay.hidden=true;last=0;foundAt=0}lastHost=hostKey;
   if(manual&&locked&&(host.clientWidth!==poseW||host.clientHeight!==poseH))beginManual();
   if(pending&&now-pendingAt>4500){sess.worker?.terminate();sess.worker=null;pending=0;epoch++;initWorker()}
-  if(!manual&&!document.hidden&&video.videoWidth&&!pending&&now-scanned>(sess.worker?125:350)){
+  if(!manual&&!document.hidden&&video.videoWidth&&!pending&&now-scanned>(sess.worker?75:350)){
    scanned=now;const factor=Math.min(1,(sess.worker?800:640)/Math.max(video.videoWidth,video.videoHeight)),w=Math.round(video.videoWidth*factor),h=Math.round(video.videoHeight*factor);
    if(work.width!==w||work.height!==h){work.width=w;work.height=h;epoch++;rawPrior=null;quad=null;candidate=null;consecutive=0;overlay.hidden=true;last=0;foundAt=0}
    ctx.drawImage(video,0,0,w,h);const rgba=ctx.getImageData(0,0,w,h).data;
-   if(sess.worker){pending=++seq;pendingAt=now;sess.worker.postMessage({seq:pending,epoch,w,h,rgba:rgba.buffer},[rgba.buffer])}
+   if(sess.worker){pending=++seq;pendingAt=now;sess.worker.postMessage({seq:pending,epoch,w,h,rgba:rgba.buffer,captured:now},[rgba.buffer])}
    else{const g=new Uint8Array(w*h);for(let i=0;i<g.length;i++)g[i]=(rgba[4*i]*77+rgba[4*i+1]*150+rgba[4*i+2]*29)>>8;accept(XRPaper.detect(g,w,h,rgba,rawPrior,family,false),w,h)}
   }
   const current=performance.now();

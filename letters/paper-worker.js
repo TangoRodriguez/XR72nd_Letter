@@ -1,9 +1,9 @@
 'use strict';
 self.window=self;
-importScripts('paper.js?v=10','dual-paper.js?v=10');
+importScripts('paper.js?v=11','dual-paper.js?v=11');
 let misses=0,lastFull=-Infinity,prior=null,priorFamily=null,generation=-1;
 self.onmessage=({data:d})=>{
- const {seq,epoch,w,h,rgba,force}=d;
+ const {seq,epoch,w,h,rgba,force,captured}=d;
  try{
   if(epoch!==generation){generation=epoch;misses=0;lastFull=-Infinity;prior=null;priorFamily=null}
   const pixels=new Uint8ClampedArray(rgba),g=new Uint8Array(w*h);
@@ -12,6 +12,6 @@ self.onmessage=({data:d})=>{
   if(prior&&!force&&now-lastFull<1800)result=XRPaper.detect(g,w,h,pixels,prior,priorFamily,true);
   if(!result){misses++;if(!prior||force||misses>=2||now-lastFull>=1800){lastFull=now;result=XRPaper.detect(g,w,h,pixels,prior,priorFamily,false)}}
   if(result){prior=result.q;priorFamily=result.family;misses=0}
-  self.postMessage({seq,epoch,w,h,result});
+  self.postMessage({seq,epoch,w,h,result,captured});
  }catch(e){self.postMessage({seq,epoch,w,h,error:String(e?.message||e)})}
 };
