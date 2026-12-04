@@ -50,3 +50,6 @@ Raise the generated feather baseline 1.05 percentage points relative to v14 (0.5
 
 ## v17 sky stationery
 Third common paper with a 720x925 rectified color photograph, thirteen measured rules, two photographed chroma references, blue frame/bird/rule verification, independent editor and preview. Existing links remain unchanged. Live camera verification is required.
+
+## v18 multi-page memories
+All three paper families keep independent first-page layouts, optional dates, and continuation pages. Bulk input wraps into measured rule slots rather than shrinking indefinitely. Add Memory creates dated continuation pages in every family. Reader camera mode and flat preview advance after 2.2 seconds following the completed writing; manual navigation stops autoplay. Image save exports the current page. A published-version reload action protects against stale local drafts. The alternate MindAR engine currently renders the first page only.

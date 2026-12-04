@@ -1,6 +1,6 @@
 'use strict';
 self.window=self;
-importScripts('paper.js?v=17','dual-paper.js?v=17');
+importScripts('paper.js?v=18','dual-paper.js?v=18');
 let misses=0,lastFull=-Infinity,prior=null,priorFamily=null,generation=-1;
 self.onmessage=({data:d})=>{
  const {seq,epoch,w,h,rgba,force,captured}=d;
