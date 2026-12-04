@@ -47,3 +47,6 @@ Move default feather baselines down 0.90 percentage points of the sheet height (
 
 ## v15 feather baseline correction
 Raise the generated feather baseline 1.05 percentage points relative to v14 (0.58% above the measured rule). Migrate exact generated v13/v14 layouts; preserve customized layouts. Two new encrypted letters are registered in the existing studio index. Existing IDs, keys, data and pose filtering are unchanged.
+
+## v17 sky stationery
+Third common paper with a 720x925 rectified color photograph, thirteen measured rules, two photographed chroma references, blue frame/bird/rule verification, independent editor and preview. Existing links remain unchanged. Live camera verification is required.
