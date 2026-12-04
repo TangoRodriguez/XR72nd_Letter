@@ -53,3 +53,6 @@ Third common paper with a 720x925 rectified color photograph, thirteen measured 
 
 ## v18 multi-page memories
 All three paper families keep independent first-page layouts, optional dates, and continuation pages. Bulk input wraps into measured rule slots rather than shrinking indefinitely. Add Memory creates dated continuation pages in every family. Reader camera mode and flat preview advance after 2.2 seconds following the completed writing; manual navigation stops autoplay. Image save exports the current page. A published-version reload action protects against stale local drafts. The alternate MindAR engine currently renders the first page only.
+
+## v19 paper-first editing
+Tap a line for native DOM text editing (IME-aware); double-tap blank paper or choose Add Text to create a line; drag a line to the round trash target to delete; near-rule snapping and a single-step undo restore the last row edit on the current page. The alternate MindAR engine now has the same page controls and automatic advancement. iOS camera, touch, and sound playback require device testing.
