@@ -10,7 +10,7 @@ const initial=[h(0,0,first),h(1,0,first),...cross(first),...cross(second),
  h(1.18,0,third),h(1.18,1,third),h(1.18,2,third),v(2.18,0,third),v(2.18,1,third)];
 const target=[h(1,2,first),h(2,2,first),...cross(first),...cross(second),
  h(0,0,third),h(1,0,third),h(0,2,third),h(1,2,third),v(0,0,third),v(0,1,third),v(2,0,third),v(2,1,third),
- v(.75,0,third),at(.75-Math.SQRT1_2/2,1+Math.SQRT1_2/2,135,third),v(1.25,0,third),at(1.25+Math.SQRT1_2/2,1+Math.SQRT1_2/2,45,third)];
+ v(.75,0,third),at(.75-Math.SQRT1_2/2,1+Math.SQRT1_2/2,135,third),v(1,0,third),h(1,1,third)];
 // Right inner stroke: descending then turning toward the right boundary.
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const ad=(a,b)=>{const d=Math.abs(angle(a)-angle(b));return Math.min(d,180-d)};
