@@ -48,7 +48,11 @@ function detect(rgba,w,h,mode='pair'){
   }
   if(!best||value>best.score)best={q,score:value,...detail};
  }
- function consider(q){if(q.length!==4)return;for(let i=0;i<4;i++)score(q.slice(i).concat(q.slice(0,i)))}
+ function consider(q,hullPoints){if(q.length!==4)return;for(let i=0;i<4;i++)score(q.slice(i).concat(q.slice(0,i)));
+ if(mode==='paper'&&hullPoints){let rect=null,arMin=Infinity;for(let i=0;i<hullPoints.length;i++){const a=hullPoints[i],b=hullPoints[(i+1)%hullPoints.length],d=dist(a,b);if(d<8)continue;const ux=(b.x-a.x)/d,uy=(b.y-a.y)/d,vx=-uy,vy=ux;let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;for(const p of hullPoints){const u=p.x*ux+p.y*uy,v=p.x*vx+p.y*vy;x0=Math.min(x0,u);x1=Math.max(x1,u);y0=Math.min(y0,v);y1=Math.max(y1,v)}const ar=(x1-x0)*(y1-y0);if(ar<arMin){arMin=ar;rect=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]].map(([u,v])=>({x:u*ux+v*vx,y:u*uy+v*vy}))}}
+ if(rect&&area(hullPoints)/arMin>.88){const original=best;for(let i=0;i<4;i++)score(rect.slice(i).concat(rect.slice(0,i)));if(best&&best!==original)best.score+=.10}
+ }
+}
  const queue=new Int32Array(n),seen=new Uint8Array(n),mins=new Int32Array(h),maxs=new Int32Array(h);
  const base=otsu(g),thresholds=[base,base*.75,base*.56,base*.38,base+18].map(t=>clamp(t|0,28,225));
  for(const t of [...new Set(thresholds)]){
@@ -56,11 +60,22 @@ function detect(rgba,w,h,mode='pair'){
   for(let i=0;i<n;i++){if(seen[i]||g[i]<t)continue;let head=0,tail=1;queue[0]=i;seen[i]=1;mins.fill(w);maxs.fill(-1);let minY=h,maxY=0;
    while(head<tail){const k=queue[head++],x=k%w,y=k/w|0;mins[y]=Math.min(mins[y],x);maxs[y]=Math.max(maxs[y],x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);
     for(const v of [x?k-1:-1,x<w-1?k+1:-1,y?k-w:-1,y<h-1?k+w:-1])if(v>=0&&!seen[v]&&g[v]>=t){seen[v]=1;queue[tail++]=v}}
-   if(tail<n*.025||tail>n*.94)continue;const pts=[];for(let y=minY;y<=maxY;y++)if(maxs[y]>=0){pts.push({x:mins[y],y});if(maxs[y]>mins[y])pts.push({x:maxs[y],y})}const hh=hull(pts),q=reduceQuad(hh),ar=area(q);if(q.length!==4||ar<1||tail/ar<.62||ar/area(hh)<.84)continue;consider(q);comps.push({h:hh,ar,tail})
+   if(tail<n*.025||tail>n*.94)continue;const pts=[];for(let y=minY;y<=maxY;y++)if(maxs[y]>=0){pts.push({x:mins[y],y});if(maxs[y]>mins[y])pts.push({x:maxs[y],y})}const hh=hull(pts),q=reduceQuad(hh),ar=area(q);if(q.length!==4||ar<1||tail/ar<.62||ar/area(hh)<.84)continue;consider(q,hh);comps.push({h:hh,ar,tail})
   }
   // A tiny dark seam can split two otherwise touching envelopes into separate components.
   if(mode==='pair')for(let a=0;a<Math.min(8,comps.length);a++)for(let b=a+1;b<Math.min(8,comps.length);b++){let A=comps[a],B=comps[b];if(A.ar/B.ar<.56||A.ar/B.ar>1.8)continue;const hh=hull(A.h.concat(B.h)),q=reduceQuad(hh),ar=area(q);if(q.length===4&&(A.tail+B.tail)/ar>.82&&ar/area(hh)>.91)consider(q)}
   
+ }
+ if(best&&mode==='pair'){
+  const original=best,m=homography(original.q),lines=[];
+  for(let side=0;side<4;side++){
+   let points=[];for(let j=1;j<20;j++){const t=j/20;let pick=null;for(let o=-.14;o<=.065;o+=.003){const uv=v=>side===0?[t,v]:side===1?[1-v,t]:side===2?[t,1-v]:[v,t];const p=project(m,...uv(o)),contrast=sample(g,project(m,...uv(o+.007)))-sample(g,project(m,...uv(o-.007)));const val=contrast-Math.abs(o)*35;if(contrast>14&&(!pick||val>pick.val))pick={...p,val}}
+    if(pick)points.push(pick)}
+   if(points.length<11){lines.length=0;break}
+   const horizontal=side===0||side===2;function fit(pts){let mx=0,my=0;for(const p of pts){mx+=(horizontal?p.x:p.y)/pts.length;my+=(horizontal?p.y:p.x)/pts.length}let num=0,den=0;for(const p of pts){const a=(horizontal?p.x:p.y)-mx,b=(horizontal?p.y:p.x)-my;num+=a*b;den+=a*a}const slope=num/Math.max(1,den);return {slope,intercept:my-slope*mx}}
+   let l=fit(points);points=points.filter(p=>Math.abs((horizontal?p.y:p.x)-l.slope*(horizontal?p.x:p.y)-l.intercept)<3.8);if(points.length<9){lines.length=0;break}l=fit(points);lines.push(horizontal?[-l.slope,1,l.intercept]:[1,-l.slope,l.intercept])
+  }
+  if(lines.length===4){const q=lines.map((l,i)=>{const a=lines[(i+3)%4],det=a[0]*l[1]-l[0]*a[1];return Math.abs(det)<.001?null:{x:(a[2]*l[1]-l[2]*a[1])/det,y:(a[0]*l[2]-l[0]*a[2])/det}});if(q.every(Boolean)&&q.every((p,i)=>dist(p,original.q[i])<Math.min(w,h)*.15)){best=null;score(q);if(!best||best.score<original.score*.67)best=original}}
  }
  if(best&&(best.q[0].y+best.q[1].y)>(best.q[2].y+best.q[3].y))best.q=best.q.slice(2).concat(best.q.slice(0,2));
  return best;
@@ -75,6 +90,6 @@ function pose(q,w,h,aspect=.75){
  return {a,b,z,t,f,cx,cy};
 }
 function project3(p,x,y,z){const v=add(p.t,add(mul(p.a,x),add(mul(p.b,y),mul(p.z,z))));if(v[2]<.08)return null;return {x:p.cx+p.f*v[0]/v[2],y:p.cy+p.f*v[1]/v[2],depth:v[2]}}
-function virtualPose(w,h){const angle=.58,a=[1,0,0],b=[0,Math.cos(angle),-Math.sin(angle)],z=[0,-Math.sin(angle),-Math.cos(angle)],f=Math.max(w,h)*.95;return {a,b,z,t:[0,.43,3.1],f,cx:w/2,cy:h/2}}
+function virtualPose(w,h){const angle=1.00,a=[1,0,0],b=[0,Math.cos(angle),-Math.sin(angle)],z=[0,-Math.sin(angle),-Math.cos(angle)],f=Math.max(w,h)*.95;return {a,b,z,t:[0,.50,3.3],f,cx:w/2,cy:h/2}}
 root.BetweenGeometry={detect,homography,project,matrix,pose,project3,virtualPose};
 })(typeof self!=='undefined'?self:globalThis);

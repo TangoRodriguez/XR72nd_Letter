@@ -31,7 +31,7 @@ function render(){
  $('heroTitle').textContent=session.demo?'ふたりの余白':myName()+'へ';
  $('heroText').textContent=session.write?'手紙を書き、ふたりの思い出を育てる。':'大切な人から届いた手紙と、ふたりの思い出。';
  $('incomingHeading').textContent=partnerName()+'からの手紙';
- $('writeHeading').textContent=partnerName()+'への手紙';
+ $('writeHeading').textContent=partnerName()+'への手紙';if(session.demo)$('sendNote').textContent='端末内の試作版です。他の端末との同期はまだ行いません。';
  if(activeTab==='inbox')renderRead();if(activeTab==='write')renderEdit();if(activeTab==='memories')renderAlbum();
 }
 function pLayout(p){return {...BASE,...p?.layout}}
@@ -103,13 +103,13 @@ function updateSceneControls(){if(!experience)return;const E=experience;if(E.typ
 function makeScene(){scene.replaceChildren();sceneNodes=[];scenePaper=null;sceneCanvas=null;const E=experience;if(!E)return;if(E.type==='album'){sceneCanvas=document.createElement('canvas');sceneCanvas.style.cssText='position:absolute;inset:0;width:100%;height:100%';scene.append(sceneCanvas);for(const row of E.list.slice(E.index,E.index+E.batch)){const c=document.createElement('div');c.className='arCard';const im=document.createElement('img');im.src=row.data.image;im.alt='';const date=document.createElement('time');date.textContent=prettyDate(row.data.date);const cap=document.createElement('div');cap.className='caption';cap.textContent=row.data.caption||' ';c.append(im,date,cap);scene.append(c);sceneNodes.push(c)}}else{const p=document.createElement('div');p.className='arLetter';const ink=document.createElement('div');ink.className='ink';p.append(ink);scene.append(p);scenePaper=p;renderPaper(p,E.list[E.index],{ar:true,limit:0})}updateSceneControls();startTime=performance.now()}
 function drawAlbum(now,p){
  const E=experience,count=sceneNodes.length,W=innerWidth,H=innerHeight;if(!count)return;
- const age=Math.max(0,(now-startTime)/1000),radius=.20,spacing=count<=4?.19:.145,base=.13,angleOffset=phase+(playing&&!E.ar?age*.25:0);
+ const age=Math.max(0,(now-startTime)/1000),scale=E.ar?Math.min(1,p.t[2]/2.3):1,radius=(E.ar?.23:.265)*scale,spacing=(E.ar?.215:.27)*scale,base=.15*scale,angleOffset=phase+(playing&&!E.ar?age*.25:0);
  const C=sceneCanvas.getContext('2d');if(sceneCanvas.width!==W||sceneCanvas.height!==H){sceneCanvas.width=W;sceneCanvas.height=H}C.clearRect(0,0,W,H);C.beginPath();let pathStarted=false;
  for(let k=0;k<110;k++){const u=k/109*Math.max(1,count-.4),t=u*1.95+angleOffset,visible=Math.min(1,Math.max(0,(age-u*.11)/.7));const v=G.project3(p,Math.cos(t)*radius*visible,Math.sin(t)*radius*visible,(base+u*spacing)*visible);if(!v)continue;if(!pathStarted){C.moveTo(v.x,v.y);pathStarted=true}else C.lineTo(v.x,v.y)}C.strokeStyle=E.ar?'#fff5b6b0':'#e6d4a690';C.lineWidth=1.4;C.setLineDash([3,5]);C.stroke();
  for(let i=0;i<count;i++){
   const node=sceneNodes[i],theta=i*1.95+angleOffset,u=Math.min(1,Math.max(0,(age-i*.16)/.75)),ease=1-(1-u)**3;const x=Math.cos(theta)*radius*ease,y=Math.sin(theta)*radius*ease,z=(base+i*spacing)*ease;if(u===0){node.style.opacity='0';continue}
   // Panels have true 3-D positions along the helix; slight radial yaw preserves face readability.
-  const yaw=Math.sin(theta)*.40,ux=Math.cos(yaw),uy=Math.sin(yaw),ix=-uy,iy=ux,cardW=.285,cardH=.249;
+  const yaw=Math.sin(theta)*.40,ux=Math.cos(yaw),uy=Math.sin(yaw),ix=-uy,iy=ux,cardW=(E.ar?.32:.36)*scale,cardH=(E.ar?.28:.315)*scale;
   const q=[[-1,1],[1,1],[1,-1],[-1,-1]].map(([a,b])=>G.project3(p,x+a*cardW/2*ux-b*cardH*.42*ix,y+a*cardW/2*uy-b*cardH*.42*iy,z+b*cardH*.40));
   if(q.some(v=>!v)){node.style.opacity='0';continue}
   const depth=q.reduce((s,v)=>s+v.depth,0)/4;if(q[0].x>q[1].x){node.style.opacity='0';continue}
@@ -121,7 +121,7 @@ function frame(now){
  if(E.ar){
   launchDetect(now);const visible=trackQ&&good>=3&&now-lastSeen<550;
   if(!visible){show(scene,false);if(now-lastSeen>550){good=0;trackQ=null}setHint(E.type==='album'?'封筒2枚を上下に揃え、中央の境目まで映してください':'便箋全体を枠内に映してください')}
-  else{show(scene);setHint(E.type==='album'?'ふたりの封筒を認識しました':'便箋を認識しました');if(E.type==='album'){const p=G.pose(trackQ,innerWidth,innerHeight,.75);if(p)drawAlbum(now,p)}
+  else{show(scene);setHint(E.type==='album'?'認識しました · 少し斜めから眺めてみてください':'便箋を認識しました');if(E.type==='album'){const p=G.pose(trackQ,innerWidth,innerHeight,.75);if(p)drawAlbum(now,p)}
   else if(scenePaper){scenePaper.style.transform=G.matrix(trackQ,790,1005);const elapsed=Math.floor((now-startTime)/29);if(elapsed!==E.lastText){renderPaper(scenePaper,E.list[E.index],{ar:true,limit:elapsed});E.lastText=elapsed}}}
  }else if(E.type==='album'){drawAlbum(now,G.virtualPose(innerWidth,innerHeight))}
  raf=requestAnimationFrame(frame)
