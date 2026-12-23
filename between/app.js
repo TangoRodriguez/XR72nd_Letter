@@ -27,9 +27,6 @@ async function init(){if(!session){show($('locked'));setSync('専用リンク');
  render();selectTab(session.demo?'write':'inbox');
 }
 function render(){
- $('roleText').textContent=session.demo?'操作プレビュー':session.write?myName()+'の編集室':'TO '+myName();
- $('heroTitle').textContent=session.demo?'ふたりの余白':myName()+'へ';
- $('heroText').textContent=session.write?'手紙を書き、ふたりの思い出を育てる。':'大切な人から届いた手紙と、ふたりの思い出。';
  $('incomingHeading').textContent=partnerName()+'からの手紙';
  $('writeHeading').textContent=partnerName()+'への手紙';if(session.demo)$('sendNote').textContent='端末内の試作版です。他の端末との同期はまだ行いません。';
  if(activeTab==='inbox')renderRead();if(activeTab==='write')renderEdit();if(activeTab==='memories')renderAlbum();
