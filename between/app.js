@@ -77,6 +77,7 @@ function photoCard(row){const card=document.createElement('button');card.classNa
 function renderAlbum(){const list=photos($('sortOrder').value);show($('albumLoading'),albumLoading);$('memoryCount').textContent=photosLoaded?list.length+'枚の思い出':'';show($('emptyAlbum'),photosLoaded&&!list.length);$('albumAR').disabled=!photosLoaded;$('albumPreview').disabled=!photosLoaded;$('albumGrid').replaceChildren(...list.map(photoCard));const hidden=docs.filter(d=>d.kind==='photo'&&!hasDate(d)&&d.owner===session.slot);show($('undatedPhotos'),session.write&&hidden.length>0);$('undatedGrid').replaceChildren(...hidden.map(photoCard))}
 function syncAlbumScene(){if(experience?.type!=='album')return;experience.list=photos();experience.revealed=Math.min(experience.list.length,Math.max(10,experience.revealed||0));experience.hover=null;makeScene()}
 
+function openFullPhoto(row){$('fullPhotoImg').src=row.data.image;$('fullPhotoDate').textContent=prettyDate(row.data.date);$('fullPhotoCaption').textContent=row.data.caption||'';show($('fullPhotoCaption'),!!row.data.caption);$('fullPhotoView').showModal()}
 function openPhoto(row){activePhoto=row;$('photoFull').src=row.data.image;$('photoDetails').replaceChildren();const can=session.write&&row.owner===session.slot;show($('photoDelete'),can);show($('photoEdit'),can);
  if(can){for(const [label,type,val,field] of [['撮影日','date',row.data.date||'','photoDateEdit'],['メモ','text',row.data.caption||'','photoCaptionEdit']]){let l=document.createElement('label');l.textContent=label;let i=document.createElement('input');i.type=type;i.value=val;i.id=field;if(type==='text')i.maxLength=120;l.append(i);$('photoDetails').append(l)}}else{const p=document.createElement('p');p.textContent=prettyDate(row.data.date)+(row.data.caption?' · '+row.data.caption:'');$('photoDetails').append(p)}
  $('photoView').showModal();$('photoView').querySelector('.photoModalBody').scrollTop=0
@@ -118,7 +119,7 @@ const cameraMap=(q,w,h)=>{const W=innerWidth,H=innerHeight,scale=Math.max(W/w,H/
 function setHint(t){if($('trackHint').textContent!==t)$('trackHint').textContent=t}
 function resetPose(){trackQ=null;good=0;lastSeen=0;lastResult=null;show(scene,false)}
 const holdMs=()=>experience?.type==='album'?1350:550;
-function result(d){detectBusy=false;if(!experience?.ar||d.id!==seq)return;if(d.error){setHint('認識を再試行しています');return}
+function result(d){detectBusy=false;if(!experience?.ar||experience.capturing||d.id!==seq)return;if(d.error){setHint('認識を再試行しています');return}
  if(!d.result){if(performance.now()-lastSeen>holdMs())good=0;return}
  let mapped=cameraMap(d.result.q,d.w,d.h);const now=performance.now();
  if(trackQ&&experience.type==='album'){const shifts=[mapped,mapped.slice(2).concat(mapped.slice(0,2))];mapped=shifts.sort((a,b)=>a.reduce((v,p,i)=>v+Math.hypot(p.x-trackQ[i].x,p.y-trackQ[i].y),0)-b.reduce((v,p,i)=>v+Math.hypot(p.x-trackQ[i].x,p.y-trackQ[i].y),0))[0]}
@@ -131,25 +132,26 @@ function launchDetect(now){if(experience?.capturing||!camera.videoWidth||detectB
 function updateSceneControls(){if(!experience)return;const E=experience;show($('sceneAll'),E.type==='letter');if(E.type==='album'){const n=E.list.length,from=Math.max(0,E.revealed-10);$('sceneCount').textContent=n?(from+1)+'–'+E.revealed+' / '+n:'0 枚';$('scenePrev').disabled=E.revealed<=Math.min(10,n);$('sceneNext').disabled=E.revealed>=n;$('scenePlay').textContent='';show($('scenePlay'),false);$('scenePrev').setAttribute('aria-label','新しい写真へ');$('sceneNext').setAttribute('aria-label','古い写真へ')}else{$('sceneCount').textContent=(E.index+1)+' / '+E.list.length;$('scenePrev').disabled=E.index===0;$('sceneNext').disabled=E.index===E.list.length-1;$('scenePlay').textContent='最初から';show($('scenePlay'),true)}}
 function makeScene(preserve=false){const previousScale=experience?.fitScale;scene.replaceChildren();sceneNodes=[];scenePaper=null;sceneCanvas=null;const E=experience;if(!E)return;if(E.type==='album'){
  sceneCanvas=document.createElement('canvas');sceneCanvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';scene.append(sceneCanvas);const from=Math.max(0,E.revealed-10);
- for(const [i,row] of E.list.slice(from,E.revealed).entries()){const c=document.createElement('button');c.type='button';c.className='arCard';c.setAttribute('aria-label',prettyDate(row.data.date)+'の写真を拡大');const im=document.createElement('img');im.src=row.data.image;im.alt='';im.draggable=false;const date=document.createElement('time');date.textContent=prettyDate(row.data.date);c.append(im,date);c.onclick=()=>{if(performance.now()<(E.skipClick||0))return;openPhoto(row)};scene.append(c);sceneNodes.push({node:c,row,index:from+i});}
+ for(const [i,row] of E.list.slice(from,E.revealed).entries()){const c=document.createElement('button');c.type='button';c.className='arCard';c.setAttribute('aria-label',prettyDate(row.data.date)+'の写真を拡大');const im=document.createElement('img');im.src=row.data.image;im.alt='';im.draggable=false;const date=document.createElement('time');date.textContent=prettyDate(row.data.date);c.append(im,date);c.onclick=()=>{if(performance.now()<(E.skipClick||0))return;openFullPhoto(row)};scene.append(c);sceneNodes.push({node:c,row,index:from+i});}
  E.fitScale=preserve?previousScale:null;show($('albumAdd'),false);
  }else{const p=document.createElement('div');p.className='arLetter';const ink=document.createElement('div');ink.className='ink';p.append(ink);scene.append(p);scenePaper=p;E.schedule=letterSchedule(E.list[E.index],E.rate);E.full=false;E.lastText=-1;renderPaper(p,E.list[E.index],{ar:true,limit:0})}updateSceneControls();if(!preserve)startTime=performance.now()}
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
-function revealOlder(delta){const E=experience;if(E?.type!=='album')return;const n=E.list.length,next=clamp(E.revealed+delta,Math.min(10,n),n);if(next===E.revealed)return;E.scrollOffset=(E.scrollOffset||0)-(next-E.revealed)*.245;E.revealed=next;makeScene(true)}
+function revealOlder(delta){const E=experience;if(E?.type!=='album')return;const n=E.list.length,next=clamp(E.revealed+delta,Math.min(10,n),n);if(next===E.revealed)return;E.scrollOffset=(E.scrollOffset||0)-(next-E.revealed)*.222;E.revealed=next;makeScene(true)}
 function drawAlbum(now,p){
  const E=experience,count=sceneNodes.length,W=innerWidth,H=innerHeight,from=Math.max(0,E.revealed-10);
- E.scrollOffset=(E.scrollOffset||0)*.82;const age=Math.max(0,(now-startTime)/1000),angle=phase,step=2*Math.PI/3.2,pitch=.245,radius=.30,base=.15;
- const maxScale=E.ar?Math.min(1,p.t[2]/2.6):Math.min(1,H/W*1.25);
- // Upright, outward-facing cards on a true helical cylinder. The top of a card tilts gently toward the axis.
- function position(i,scale){const theta=(from+i)*step+angle;return {theta,x:Math.cos(theta)*radius*scale,y:Math.sin(theta)*radius*scale,z:(base+(count-1-i)*pitch+E.scrollOffset)*scale}}
- function quad(i,scale){const a=position(i,scale),c=Math.cos(a.theta),s=Math.sin(a.theta),cw=.39*scale,ch=.35*scale,tilt=.32;
+ E.scrollOffset=(E.scrollOffset||0)*.82;const age=Math.max(0,(now-startTime)/1000),angle=phase,step=2*Math.PI/3.4,pitch=.222,base=.15;
+ const radiusAt=i=>.25+.54*Math.max(0,Math.min(1,(count-1-i)/Math.max(1,count-1)));
+ const maxScale=E.ar?Math.min(1,p.t[2]/2.6):Math.min(1.30,H/W*1.55);
+ // Upright outward-facing cards on an expanding helix: narrow at the base, wider at the newest end.
+ function position(i,scale){const theta=(from+i)*step+angle,r=radiusAt(i);return {theta,x:Math.cos(theta)*r*scale,y:Math.sin(theta)*r*scale,z:(base+(count-1-i)*pitch+E.scrollOffset)*scale}}
+ function quad(i,scale){const a=position(i,scale),c=Math.cos(a.theta),s=Math.sin(a.theta),cw=.46*scale,ch=.40*scale,tilt=.32;
   return [[-1,1],[1,1],[1,-1],[-1,-1]].map(([u,v])=>G.project3(p,a.x+u*cw*.5*s-v*ch*.5*tilt*c,a.y-u*cw*.5*c-v*ch*.5*tilt*s,a.z+v*ch*.5*Math.sqrt(1-tilt*tilt)))}
  function facing(theta){const c=Math.cos(theta),s=Math.sin(theta),n=p.a.map((x,i)=>x*c+p.b[i]*s);return -(n[0]*p.t[0]+n[1]*p.t[1]+n[2]*p.t[2])/(Math.hypot(...p.t)||1)}
  // Scale once per pose, with smoothing. Use all cards for sizing so rotating to the back does not jump.
  let want=maxScale;for(let j=0;j<14;j++){let ok=true;for(let i=0;i<count;i++){const q=quad(i,want);if(q.some(v=>!v||v.x<8||v.x>W-8||v.y<Math.min(90,H*.12)||v.y>H-76)){ok=false;break}}if(ok||want<maxScale*.27)break;want*=.90}
  E.fitScale=E.fitScale==null?want:E.fitScale*.88+want*.12;const scale=E.fitScale;
  const C=sceneCanvas.getContext('2d');const dpr=Math.min(2,devicePixelRatio||1);if(sceneCanvas.width!==Math.round(W*dpr)||sceneCanvas.height!==Math.round(H*dpr)){sceneCanvas.width=Math.round(W*dpr);sceneCanvas.height=Math.round(H*dpr)}C.setTransform(dpr,0,0,dpr,0,0);C.clearRect(0,0,W,H);
- if(count){C.beginPath();let started=false;for(let k=0;k<=Math.max(64,count*22);k++){const u=k/Math.max(64,count*22)*Math.max(0,count-1),theta=(from+u)*step+angle,v=G.project3(p,Math.cos(theta)*radius*scale,Math.sin(theta)*radius*scale,(base+(count-1-u)*pitch+E.scrollOffset)*scale);if(!v)continue;if(started)C.lineTo(v.x,v.y);else{C.moveTo(v.x,v.y);started=true}}C.strokeStyle=E.ar?'rgba(255,237,187,.86)':'rgba(244,224,180,.82)';C.lineWidth=2;C.setLineDash([]);C.stroke();
+ if(count){C.beginPath();let started=false;for(let k=0;k<=Math.max(64,count*22);k++){const u=k/Math.max(64,count*22)*Math.max(0,count-1),theta=(from+u)*step+angle,v=G.project3(p,Math.cos(theta)*radiusAt(u)*scale,Math.sin(theta)*radiusAt(u)*scale,(base+(count-1-u)*pitch+E.scrollOffset)*scale);if(!v)continue;if(started)C.lineTo(v.x,v.y);else{C.moveTo(v.x,v.y);started=true}}C.strokeStyle=E.ar?'rgba(255,237,187,.86)':'rgba(244,224,180,.82)';C.lineWidth=2;C.setLineDash([]);C.stroke();
  }
  for(let i=0;i<count;i++){const {node}=sceneNodes[i],a=position(i,scale),q=quad(i,scale),face=facing(a.theta);
   // Back faces are not readable. Walking around the target reveals the other photos.
@@ -163,7 +165,7 @@ function drawAlbum(now,p){
 }
 function frame(now){
  const E=experience;if(!E)return;
- if(E.capturing||$('photoView').open||$('photoDialog').open){raf=requestAnimationFrame(frame);return}
+ if(E.capturing||$('photoView').open||$('photoDialog').open||$('fullPhotoView').open){raf=requestAnimationFrame(frame);return}
  if(E.ar){
   launchDetect(now);const visible=trackQ&&experience.acquired&&now-lastSeen<holdMs();
   if(!visible){show(scene,false);show($('albumAdd'),false);if(now-lastSeen>holdMs()){good=0;trackQ=null;experience.acquired=false;experience.fitScale=null}setHint(E.type==='album'?'封筒2枚を上下に揃え、四隅まで映してください':'便箋全体を枠内に映してください')}
@@ -174,11 +176,11 @@ function frame(now){
 }
 async function openExperience(type,list,ar,index=0,rate=1){
  if(!list.length&&(type==='letter'||!session.write)){toast(type==='album'?'まだ写真がありません':'手紙がまだありません');return}
- closeExperience();experience={type,list,ar,index,rate,revealed:Math.min(10,list.length),lastText:-1};show($('experience'));show(camera,ar);$('experienceTitle').textContent=type==='album'?(ar?'BETWEEN · AR ALBUM':'BETWEEN · 立体プレビュー'):'BETWEEN · AR LETTER';show(scene,!ar);setHint(ar?'カメラを起動しています…':'上下で写真・左右で回転');phase=Math.PI/2;playing=false;experience.rotationStart=performance.now();makeScene();updateSceneControls();resetPose();if(!ar)show(scene);
+ closeExperience();experience={type,list,ar,index,rate,revealed:Math.min(10,list.length),lastText:-1,facing:'environment',switching:false};show($('experience'));show(camera,ar);$('experienceTitle').textContent=type==='album'?(ar?'BETWEEN · AR ALBUM':'BETWEEN · 立体プレビュー'):'BETWEEN · AR LETTER';show(scene,!ar);setHint(ar?'カメラを起動しています…':'上下で写真・左右で回転');phase=Math.PI/2;playing=false;experience.rotationStart=performance.now();makeScene();updateSceneControls();resetPose();if(!ar)show(scene);
  if(ar){try{if(!navigator.mediaDevices?.getUserMedia)throw Error('HTTPSのSafari・Chromeで開いてください');const current=experience;const media=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});if(experience!==current){media.getTracks().forEach(t=>t.stop());return}stream=media;camera.srcObject=media;await camera.play();try{worker=new Worker('geometry-worker.js?v=6');worker.onmessage=e=>result(e.data);worker.onerror=()=>{worker?.terminate();worker=null;detectBusy=false}}catch(e){worker=null}setHint(type==='album'?'封筒2枚を上下に揃え、四隅まで映してください':'便箋を映してください')}catch(e){setHint('カメラを開けません。端末のカメラ許可とHTTPS接続を確認してください。');toast('カメラ許可を確認してください');return}}
  if(experience)raf=requestAnimationFrame(frame)
 }
-function closeExperience(){show($('albumAdd'),false);show($('captureControls'),false);show($('experienceControls'));gesture=null;if(raf)cancelAnimationFrame(raf);raf=0;if(worker)worker.terminate();worker=null;stream?.getTracks().forEach(t=>t.stop());stream=null;camera.srcObject=null;experience=null;detectBusy=false;seq++;scene.replaceChildren();show($('experience'),false);resetPose()}
+function closeExperience(){show($('albumAdd'),false);show($('captureControls'),false);show($('experienceControls'));gesture=null;if(raf)cancelAnimationFrame(raf);raf=0;if(worker)worker.terminate();worker=null;stream?.getTracks().forEach(t=>t.stop());stream=null;camera.srcObject=null;camera.classList.remove('selfie');experience=null;detectBusy=false;seq++;scene.replaceChildren();show($('experience'),false);resetPose()}
 $('closeExperience').onclick=closeExperience;
 $('readAR').onclick=()=>openExperience('letter',received()?.data.pages||[],true,0,rateOf(received()?.data));
 $('outAR').onclick=()=>openExperience('letter',copy(draft.pages),true,editIndex,rateOf(draft));
@@ -195,10 +197,25 @@ exp.addEventListener('pointermove',e=>{const g=gesture,E=experience;if(!g||g.id!
 const finishGesture=e=>{if(gesture?.id===e.pointerId){if(gesture.axis&&experience)experience.skipClick=performance.now()+350;gesture=null}};
 exp.addEventListener('pointerup',finishGesture);exp.addEventListener('pointercancel',finishGesture);
 exp.addEventListener('wheel',e=>{if(experience?.type!=='album'||experience.capturing)return;e.preventDefault();if(Math.abs(e.deltaX)>Math.abs(e.deltaY))phase-=e.deltaX*.005;else revealOlder(e.deltaY>0?1:-1)},{passive:false});
-function finishCapture(){if(!experience)return;experience.capturing=false;experience.acquired=false;resetPose();show($('captureControls'),false);show($('experienceControls'));show(scene,!experience.ar);setHint(experience.ar?'封筒2枚を上下に揃え、四隅まで映してください':'上下で写真・左右で回転')}
-$('albumAdd').onclick=()=>{if(!session.write||!experience)return;if(!experience.ar){$('captureInput').click();return}experience.capturing=true;show(scene,false);show($('albumAdd'),false);show($('experienceControls'),false);show($('captureControls'));setHint('撮影したいものにカメラを向けてください')};
+// Safari may require releasing the previous camera before requesting a different lens.
+function releaseCamera(){stream?.getTracks().forEach(t=>t.stop());stream=null;camera.srcObject=null;camera.classList.remove('selfie')}
+async function requestLens(E,facing){if(!navigator.mediaDevices?.getUserMedia)throw Error('カメラを利用できません');releaseCamera();seq++;detectBusy=false;let media;
+ try{media=await navigator.mediaDevices.getUserMedia({video:{facingMode:{exact:facing},width:{ideal:1280},height:{ideal:720}},audio:false})}
+ catch(err){if(!['OverconstrainedError','NotFoundError','NotSupportedError'].includes(err.name))throw err;media=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:720}},audio:false})}
+ if(experience!==E){media.getTracks().forEach(t=>t.stop());return false}
+ const actual=media.getVideoTracks()[0]?.getSettings()?.facingMode;if(actual&&actual!==facing){media.getTracks().forEach(t=>t.stop());throw Error('このカメラには切り替えられません')}
+ stream=media;camera.srcObject=media;E.facing=facing;camera.classList.toggle('selfie',facing==='user');show(camera);await camera.play();return experience===E
+}
+function captureBusy(E,busy){E.switching=busy;$('captureFlip').disabled=busy;$('captureShutter').disabled=busy;$('captureCancel').disabled=busy}
+async function finishCapture(){const E=experience;if(!E||E.switching)return;captureBusy(E,true);setHint('アルバムに戻っています…');
+ try{if(E.ar){if(!stream||E.facing!=='environment')await requestLens(E,'environment')}else{releaseCamera();show(camera,false)}}catch(e){setHint('背面カメラを起動できません。閉じて開き直してください。');captureBusy(E,false);return}
+ if(experience!==E)return;E.capturing=false;E.acquired=false;resetPose();captureBusy(E,false);show($('captureControls'),false);show($('experienceControls'));show(scene,!E.ar);setHint(E.ar?'封筒2枚を上下に揃え、四隅まで映してください':'上下で写真・左右で回転')}
+$('albumAdd').onclick=async()=>{const E=experience;if(!session.write||!E||E.capturing)return;E.capturing=true;seq++;detectBusy=false;show(scene,false);show($('albumAdd'),false);show($('experienceControls'),false);show($('captureControls'));captureBusy(E,true);
+ try{if(!E.ar||!stream)await requestLens(E,'environment');if(experience!==E)return;setHint('撮影したいものにカメラを向けてください')}catch(e){if(experience!==E)return;toast('カメラを開けません。権限を確認してください');captureBusy(E,false);if(!E.ar){await finishCapture();$('captureInput').click();return}}finally{if(experience===E)captureBusy(E,false)}};
 $('captureCancel').onclick=finishCapture;
-$('captureShutter').onclick=async()=>{if(!experience?.capturing||!camera.videoWidth)return;const c=document.createElement('canvas'),k=Math.min(1,1000/Math.max(camera.videoWidth,camera.videoHeight));c.width=Math.round(camera.videoWidth*k);c.height=Math.round(camera.videoHeight*k);c.getContext('2d').drawImage(camera,0,0,c.width,c.height);const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.85));if(!blob)return;try{const p=await decodePhoto(new File([blob],'capture.jpg',{type:'image/jpeg'}));p.date=dateNow();queue=[p];renderQueue();$('photoDialog').showModal();$('photoQueue').scrollTop=0}catch(e){toast(e.message);finishCapture()}};
+$('captureFlip').onclick=async()=>{const E=experience;if(!E?.capturing||E.switching)return;const old=E.facing||'environment',next=old==='user'?'environment':'user';captureBusy(E,true);setHint('カメラを切り替えています…');
+ try{if(await requestLens(E,next))setHint(next==='user'?'自撮りカメラ':'背面カメラ')}catch(e){if(experience!==E)return;try{await requestLens(E,old)}catch{}if(experience===E)setHint('切替できませんでした。もう一度お試しください')}finally{if(experience===E)captureBusy(E,false)}};
+$('captureShutter').onclick=async()=>{const E=experience;if(!E?.capturing||E.switching||!camera.videoWidth)return;captureBusy(E,true);try{const c=document.createElement('canvas'),k=Math.min(1,1000/Math.max(camera.videoWidth,camera.videoHeight));c.width=Math.round(camera.videoWidth*k);c.height=Math.round(camera.videoHeight*k);c.getContext('2d').drawImage(camera,0,0,c.width,c.height);const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.85));if(!blob)throw Error('撮影できませんでした');const p=await decodePhoto(new File([blob],'capture.jpg',{type:'image/jpeg'}));if(experience!==E)return;p.date=dateNow();queue=[p];renderQueue();$('photoDialog').showModal();$('photoQueue').scrollTop=0}catch(e){if(experience===E)toast(e.message)}finally{if(experience===E)captureBusy(E,false)}};
 $('photoDialog').addEventListener('close',()=>{if(experience?.capturing)finishCapture()});
 window.addEventListener('pagehide',()=>{closeExperience();if(draft&&session?.write)persistDraft().catch(()=>{})});
 init().catch(e=>{fail(e);show($('workspace'),false);show($('locked'));$('lockText').textContent='読み込みに失敗しました。リンクを確認してください。'});
