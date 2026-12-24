@@ -71,3 +71,19 @@
 /* Keep the ink on a single composited surface while the camera pose settles. */
 .arLetter{will-change:transform;backface-visibility:hidden;contain:layout style}
 .arLetter .ink{transform:translateZ(0);backface-visibility:hidden}
+
+
+/* iOS Safari: a definite dialog height avoids the intrinsic flex sizing collapse.
+   The scrollable body occupies its own middle grid row, never behind the footer. */
+.photoModal{position:fixed;inset:0;margin:auto;width:min(94vw,520px);height:min(88vh,760px);height:min(88dvh,760px);max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);min-height:0;overflow:hidden}
+.photoModal[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;align-items:stretch}
+.photoModalHead h2:focus{outline:none}
+.photoModalBody,#photoQueue{display:block;min-height:0;height:100%;max-height:none;overflow:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+#photoQueue .queued{margin-bottom:12px;min-height:max-content}
+#photoQueue.singlePhoto .queued{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+#photoQueue.singlePhoto .queued img{width:100%;height:clamp(120px,37vh,300px);height:clamp(120px,37dvh,300px);max-height:none;aspect-ratio:auto;object-fit:contain;background:#f0efea}
+#photoView #photoFull{width:100%;height:clamp(120px,37vh,390px);height:clamp(120px,37dvh,390px);max-height:none;object-fit:contain}
+#photoView .photoModalActions{align-self:end}
+.fullPhotoEdit{border:1px solid #ffffff48;background:#233842c9;color:#f1efe7;border-radius:22px;min-height:42px;padding:7px 18px;margin:4px 0 0;font-size:14px}
+#fullPhotoView{height:100vh;height:100dvh}
+@media(max-width:520px){.photoModal{width:calc(100vw - 20px);max-width:calc(100vw - 20px);height:calc(100vh - 36px);height:calc(100dvh - 36px);max-height:calc(100dvh - 24px)}}
