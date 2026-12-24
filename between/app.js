@@ -53,6 +53,7 @@ function renderPaper(el,p,{editable=false,ar=false,limit=Infinity}={}){
  if(p.date){const d=document.createElement('div');d.className='paperDate';d.textContent=prettyDate(p.date);if(ar){d.style.fontSize='20px';d.style.top='15.1%'}ink.append(d)}
  for(let i=0;i<ROWS;i++){const raw=String(p.lines?.[i]||'');let line=raw;if(!editable){const glyphs=chars(raw);line=glyphs.slice(0,Math.max(0,limit-count)).join('');count+=glyphs.length+1}const item=document.createElement(editable?'input':'div');item.className='paperLine';item.style.cssText='left:'+l.margin+'%;top:'+(l.top+i*l.step)+'%;width:'+(100-l.margin-15.5)+'%;font-size:'+(ar?l.size*7.9+'px':l.size+'cqw')+';color:'+l.color+';';if(editable){item.value=raw;item.type='text';item.autocomplete='off';item.spellcheck=false;item.setAttribute('aria-label',i+1+'行目');item.addEventListener('input',()=>{p.lines[i]=item.value;checkLine(item,p);scheduleDraft()});item.addEventListener('keydown',e=>{if(e.isComposing)return;if(e.key==='Enter'){e.preventDefault();const next=ink.querySelectorAll('input')[i+1];if(next)next.focus();else $('addPage').focus()}});item.addEventListener('paste',e=>{const t=e.clipboardData?.getData('text/plain')||'';if(t.includes('\n')){e.preventDefault();const all=p.lines.slice(0,i).concat(t.split(/\r?\n/),p.lines.slice(i+1).filter(Boolean));applyLines(all,editIndex);}});ink.append(item);checkLine(item,p,false)}else{item.textContent=line;ink.append(item)}}
 }
+function updateARText(el,p,limit){let count=0;const lines=el.querySelectorAll('.paperLine');for(let i=0;i<lines.length;i++){const glyphs=chars(String(p.lines?.[i]||'')),text=glyphs.slice(0,Math.max(0,limit-count)).join('');if(lines[i].textContent!==text)lines[i].textContent=text;count+=glyphs.length+1}}
 const measureCanvas=document.createElement('canvas'),measure=measureCanvas.getContext('2d');
 function fits(text,l){measure.font=(l.size*7.9)+'px "Zen Kurenaido",sans-serif';return measure.measureText(text).width<790*(100-l.margin-15.5)/100}
 function checkLine(input,p,notice=true){const bad=!fits(input.value,pLayout(p));input.classList.toggle('invalid',bad);if(notice)$('lineNotice').textContent=qa('#editSheet input.invalid').length?'長い行があります。「まとめて入力」で改行を整えてください。':''}
@@ -113,19 +114,31 @@ $('photoDialog').addEventListener('cancel',e=>{if(uploading)e.preventDefault()})
 $('copyReader').onclick=()=>clipboard(readerUrl()).catch(fail);$('copyAdmin').onclick=()=>clipboard(location.href).catch(fail);$('loadSent').onclick=async()=>{if(!confirm('端末の下書きを公開版に置き換えますか？'))return;if(!(await refresh(true)))return;draft=copy(sent()?.data||{pages:[page()]});draft._baseRevision=sent()?.revision??null;editIndex=0;await persistDraft();toast('公開版を読み込みました')};
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(experience)closeExperience();if(draft&&session?.write)persistDraft().catch(()=>{})}else if(session&&!experience&&activeTab!=='write'&&!uploading)refresh(true).then(ok=>{if(ok)render()})});
 window.addEventListener('hashchange',()=>location.reload());
-let experience=null,worker=null,stream=null,raf=0,detectAt=0,detectBusy=false,seq=0,trackQ=null,good=0,lastSeen=0,lastResult=null,startTime=0,phase=0,sceneNodes=[],sceneCanvas=null,scenePaper=null,playing=false,gesture=null;
+let experience=null,worker=null,stream=null,raf=0,detectAt=0,detectBusy=false,seq=0,trackQ=null,displayQ=null,pendingQ=null,good=0,lastSeen=0,lastResult=null,startTime=0,phase=0,sceneNodes=[],sceneCanvas=null,scenePaper=null,playing=false,gesture=null;
 const camera=$('camera'),scene=$('scene'),capture=document.createElement('canvas'),ctx=capture.getContext('2d',{willReadFrequently:true});
 const cameraMap=(q,w,h)=>{const W=innerWidth,H=innerHeight,scale=Math.max(W/w,H/h),ox=(W-w*scale)/2,oy=(H-h*scale)/2;return q.map(p=>({x:p.x*scale+ox,y:p.y*scale+oy}))};
 function setHint(t){if($('trackHint').textContent!==t)$('trackHint').textContent=t}
-function resetPose(){trackQ=null;good=0;lastSeen=0;lastResult=null;show(scene,false)}
-const holdMs=()=>experience?.type==='album'?1350:550;
-function result(d){detectBusy=false;if(!experience?.ar||experience.capturing||d.id!==seq)return;if(d.error){setHint('認識を再試行しています');return}
- if(!d.result){if(performance.now()-lastSeen>holdMs())good=0;return}
- let mapped=cameraMap(d.result.q,d.w,d.h);const now=performance.now();
- if(trackQ&&experience.type==='album'){const shifts=[mapped,mapped.slice(2).concat(mapped.slice(0,2))];mapped=shifts.sort((a,b)=>a.reduce((v,p,i)=>v+Math.hypot(p.x-trackQ[i].x,p.y-trackQ[i].y),0)-b.reduce((v,p,i)=>v+Math.hypot(p.x-trackQ[i].x,p.y-trackQ[i].y),0))[0]}
- if(trackQ){const avg=mapped.reduce((s,p,i)=>s+Math.hypot(p.x-trackQ[i].x,p.y-trackQ[i].y),0)/4;if(avg>Math.min(innerWidth,innerHeight)*(experience.type==='album'?.30:.21)){good=0;trackQ=mapped;experience.acquired=false;experience.fitScale=null}else trackQ=trackQ.map((p,i)=>({x:p.x*.44+mapped[i].x*.56,y:p.y*.44+mapped[i].y*.56}))}else trackQ=mapped;
- good++;lastSeen=now;lastResult=d.result;const required=experience.type==='album'&&d.result.seam!==null?2:3;if(good>=required&&!experience.acquired){experience.acquired=true;startTime=now;show(scene)}
+function resetPose(){trackQ=null;displayQ=null;pendingQ=null;good=0;lastSeen=0;lastResult=null;show(scene,false)}
+const holdMs=()=>experience?.type==='album'?2200:1600;
+const quadDistance=(a,b)=>a.reduce((s,p,i)=>s+Math.hypot(p.x-b[i].x,p.y-b[i].y),0)/4;
+function result(d){detectBusy=false;if(!experience?.ar||experience.capturing||d.id!==seq)return;
+ if(d.error||!d.result){if(performance.now()-lastSeen>holdMs())good=0;return}
+ const E=experience,now=performance.now(),minor=Math.min(innerWidth,innerHeight),letter=E.type==='letter';let mapped=cameraMap(d.result.q,d.w,d.h);
+ if(trackQ){
+  // Keep the same physical corner identity, including when the detector changes its starting corner.
+  const shifts=[mapped,mapped.slice(2).concat(mapped.slice(0,2))];mapped=shifts.reduce((a,b)=>quadDistance(a,trackQ)<quadDistance(b,trackQ)?a:b);
+  const avg=quadDistance(mapped,trackQ),cent=q=>q.reduce((a,p)=>({x:a.x+p.x/4,y:a.y+p.y/4}),{x:0,y:0}),a=cent(trackQ),b=cent(mapped);
+  const shape=quadDistance(mapped.map(p=>({x:p.x-b.x+a.x,y:p.y-b.y+a.y})),trackQ);
+  // Reject an isolated jump, but accept it if the next detection corroborates it.
+  if(E.acquired&&(avg>minor*.24||shape>minor*.11)){if(!pendingQ||quadDistance(pendingQ,mapped)>minor*.07){pendingQ=mapped;return}pendingQ=null}
+  else pendingQ=null;
+  const dead=letter?2.8:2.0,alpha=letter?Math.min(.64,.20+avg/(minor*.23)):Math.min(.73,.34+avg/(minor*.20));
+  if(avg>dead)trackQ=trackQ.map((p,i)=>{const dx=mapped[i].x-p.x,dy=mapped[i].y-p.y;return Math.hypot(dx,dy)<dead?{...p}:{x:p.x+dx*alpha,y:p.y+dy*alpha}});
+ }else{trackQ=mapped;displayQ=mapped.map(p=>({...p}));pendingQ=null}
+ good++;lastSeen=now;lastResult=d.result;const required=E.type==='album'&&d.result.seam!==null||letter&&d.result.rules>=10?2:3;
+ if(good>=required&&!E.acquired){E.acquired=true;if(!E.startedOnce){startTime=now;E.startedOnce=true}show(scene)}
 }
+function smoothDisplay(){if(!trackQ)return null;if(!displayQ)displayQ=trackQ.map(p=>({...p}));const dist=quadDistance(displayQ,trackQ),alpha=dist>24?.28:.17;displayQ=displayQ.map((p,i)=>({x:p.x+(trackQ[i].x-p.x)*alpha,y:p.y+(trackQ[i].y-p.y)*alpha}));return displayQ}
 function launchDetect(now){if(experience?.capturing||!camera.videoWidth||detectBusy||now-detectAt<120)return;detectAt=now;detectBusy=true;const r=Math.min(1,(experience.type==='album'?512:640)/Math.max(camera.videoWidth,camera.videoHeight));capture.width=Math.round(camera.videoWidth*r);capture.height=Math.round(camera.videoHeight*r);ctx.drawImage(camera,0,0,capture.width,capture.height);const pixels=ctx.getImageData(0,0,capture.width,capture.height),payload={id:++seq,rgba:pixels.data.buffer,w:capture.width,h:capture.height,mode:experience.type==='album'?(experience.acquired?'pair-tracked':'pair'):'paper'};
  if(worker){worker.postMessage(payload,[payload.rgba])}else{try{result({...payload,result:G.detect(pixels.data,payload.w,payload.h,payload.mode)})}catch(e){detectBusy=false}}
 }
@@ -151,7 +164,19 @@ function drawAlbum(now,p){
  let want=maxScale;for(let j=0;j<14;j++){let ok=true;for(let i=0;i<count;i++){const q=quad(i,want);if(q.some(v=>!v||v.x<8||v.x>W-8||v.y<Math.min(90,H*.12)||v.y>H-76)){ok=false;break}}if(ok||want<maxScale*.27)break;want*=.90}
  E.fitScale=E.fitScale==null?want:E.fitScale*.88+want*.12;const scale=E.fitScale;
  const C=sceneCanvas.getContext('2d');const dpr=Math.min(2,devicePixelRatio||1);if(sceneCanvas.width!==Math.round(W*dpr)||sceneCanvas.height!==Math.round(H*dpr)){sceneCanvas.width=Math.round(W*dpr);sceneCanvas.height=Math.round(H*dpr)}C.setTransform(dpr,0,0,dpr,0,0);C.clearRect(0,0,W,H);
- if(count){C.beginPath();let started=false;for(let k=0;k<=Math.max(64,count*22);k++){const u=k/Math.max(64,count*22)*Math.max(0,count-1),theta=(from+u)*step+angle,v=G.project3(p,Math.cos(theta)*radiusAt(u)*scale,Math.sin(theta)*radiusAt(u)*scale,(base+(count-1-u)*pitch+E.scrollOffset)*scale);if(!v)continue;if(started)C.lineTo(v.x,v.y);else{C.moveTo(v.x,v.y);started=true}}C.strokeStyle=E.ar?'rgba(255,237,187,.86)':'rgba(244,224,180,.82)';C.lineWidth=2;C.setLineDash([]);C.stroke();
+ if(count>1){
+  const samples=Math.max(96,count*30),points=[];
+  for(let k=0;k<=samples;k++){const u=k/samples*(count-1),theta=(from+u)*step+angle,r=radiusAt(u),z=base+(count-1-u)*pitch+E.scrollOffset;const v=G.project3(p,Math.cos(theta)*r*scale,Math.sin(theta)*r*scale,z*scale);if(v)points.push({...v,t:k/samples})}
+  // A silver-blue silk filament, softly luminous on the near side and almost transparent behind.
+  const depthMin=Math.min(...points.map(v=>v.depth)),depthMax=Math.max(...points.map(v=>v.depth)),span=Math.max(.01,depthMax-depthMin);
+  C.lineCap='round';C.lineJoin='round';C.setLineDash([]);
+  for(let pass=0;pass<2;pass++)for(let i=1;i<points.length;i+=6){
+   const a=points[i-1],end=Math.min(i+5,points.length-1),b=points[Math.floor((i+end)/2)],t=b.t,near=1-clamp((b.depth-depthMin)/span,0,1),taper=.35+.65*Math.sin(Math.PI*clamp(t,.02,.98))**.55;
+   const R=Math.round(235-61*t),Gg=Math.round(248-29*t),B=Math.round(255-7*t);
+   const alpha=(pass===0?.12:.67)*(.30+.70*near)*taper;
+   C.strokeStyle='rgba('+R+','+Gg+','+B+','+alpha+')';C.lineWidth=(pass===0?4.0:1.35)*(.55+.45*near)*taper;
+   C.beginPath();C.moveTo(a.x,a.y);for(let j=i;j<=end;j++)C.lineTo(points[j].x,points[j].y);C.stroke();
+  }
  }
  for(let i=0;i<count;i++){const {node}=sceneNodes[i],a=position(i,scale),q=quad(i,scale),face=facing(a.theta);
   // Back faces are not readable. Walking around the target reveals the other photos.
@@ -168,16 +193,16 @@ function frame(now){
  if(E.capturing||$('photoView').open||$('photoDialog').open||$('fullPhotoView').open){raf=requestAnimationFrame(frame);return}
  if(E.ar){
   launchDetect(now);const visible=trackQ&&experience.acquired&&now-lastSeen<holdMs();
-  if(!visible){show(scene,false);show($('albumAdd'),false);if(now-lastSeen>holdMs()){good=0;trackQ=null;experience.acquired=false;experience.fitScale=null}setHint(E.type==='album'?'封筒2枚を上下に揃え、四隅まで映してください':'便箋全体を枠内に映してください')}
-  else{show(scene);setHint(E.type==='album'?'上下で写真・左右で回転':'便箋を認識しました');if(E.type==='album'){const p=G.pose(trackQ,innerWidth,innerHeight,.75);if(p)drawAlbum(now,p)}
-  else if(scenePaper){scenePaper.style.transform=G.matrix(trackQ,790,1005);const elapsed=E.full?Infinity:now-startTime,n=limitAt(E.schedule,elapsed);if(n!==E.lastText){renderPaper(scenePaper,E.list[E.index],{ar:true,limit:n});E.lastText=n}}}
+  if(!visible){show(scene,false);show($('albumAdd'),false);if(now-lastSeen>holdMs()){good=0;trackQ=null;displayQ=null;pendingQ=null;experience.acquired=false;experience.fitScale=null}setHint(E.type==='album'?'封筒2枚を揃え、四隅を映してください（縦・横OK）':'便箋全体を枠内に映してください')}
+  else{show(scene);const q=smoothDisplay();setHint(E.type==='album'?'上下で写真・左右で回転':'便箋を認識しました');if(E.type==='album'){const p=G.pose(q,innerWidth,innerHeight,.75);if(p)drawAlbum(now,p)}
+  else if(scenePaper){scenePaper.style.transform=G.matrix(q,790,1005);const elapsed=E.full?Infinity:now-startTime,n=limitAt(E.schedule,elapsed);if(n!==E.lastText){updateARText(scenePaper,E.list[E.index],n);E.lastText=n}}}
  }else if(E.type==='album'){drawAlbum(now,G.virtualPose(innerWidth,innerHeight))}
  raf=requestAnimationFrame(frame)
 }
 async function openExperience(type,list,ar,index=0,rate=1){
  if(!list.length&&(type==='letter'||!session.write)){toast(type==='album'?'まだ写真がありません':'手紙がまだありません');return}
  closeExperience();experience={type,list,ar,index,rate,revealed:Math.min(10,list.length),lastText:-1,facing:'environment',switching:false};show($('experience'));show(camera,ar);$('experienceTitle').textContent=type==='album'?(ar?'BETWEEN · AR ALBUM':'BETWEEN · 立体プレビュー'):'BETWEEN · AR LETTER';show(scene,!ar);setHint(ar?'カメラを起動しています…':'上下で写真・左右で回転');phase=Math.PI/2;playing=false;experience.rotationStart=performance.now();makeScene();updateSceneControls();resetPose();if(!ar)show(scene);
- if(ar){try{if(!navigator.mediaDevices?.getUserMedia)throw Error('HTTPSのSafari・Chromeで開いてください');const current=experience;const media=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});if(experience!==current){media.getTracks().forEach(t=>t.stop());return}stream=media;camera.srcObject=media;await camera.play();try{worker=new Worker('geometry-worker.js?v=6');worker.onmessage=e=>result(e.data);worker.onerror=()=>{worker?.terminate();worker=null;detectBusy=false}}catch(e){worker=null}setHint(type==='album'?'封筒2枚を上下に揃え、四隅まで映してください':'便箋を映してください')}catch(e){setHint('カメラを開けません。端末のカメラ許可とHTTPS接続を確認してください。');toast('カメラ許可を確認してください');return}}
+ if(ar){try{if(!navigator.mediaDevices?.getUserMedia)throw Error('HTTPSのSafari・Chromeで開いてください');const current=experience;const media=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});if(experience!==current){media.getTracks().forEach(t=>t.stop());return}stream=media;camera.srcObject=media;await camera.play();try{worker=new Worker('geometry-worker.js?v=8');worker.onmessage=e=>result(e.data);worker.onerror=()=>{worker?.terminate();worker=null;detectBusy=false}}catch(e){worker=null}setHint(type==='album'?'封筒2枚を揃え、四隅を映してください（縦・横OK）':'便箋を映してください')}catch(e){setHint('カメラを開けません。端末のカメラ許可とHTTPS接続を確認してください。');toast('カメラ許可を確認してください');return}}
  if(experience)raf=requestAnimationFrame(frame)
 }
 function closeExperience(){show($('albumAdd'),false);show($('captureControls'),false);show($('experienceControls'));gesture=null;if(raf)cancelAnimationFrame(raf);raf=0;if(worker)worker.terminate();worker=null;stream?.getTracks().forEach(t=>t.stop());stream=null;camera.srcObject=null;camera.classList.remove('selfie');experience=null;detectBusy=false;seq++;scene.replaceChildren();show($('experience'),false);resetPose()}
@@ -209,7 +234,7 @@ async function requestLens(E,facing){if(!navigator.mediaDevices?.getUserMedia)th
 function captureBusy(E,busy){E.switching=busy;$('captureFlip').disabled=busy;$('captureShutter').disabled=busy;$('captureCancel').disabled=busy}
 async function finishCapture(){const E=experience;if(!E||E.switching)return;captureBusy(E,true);setHint('アルバムに戻っています…');
  try{if(E.ar){if(!stream||E.facing!=='environment')await requestLens(E,'environment')}else{releaseCamera();show(camera,false)}}catch(e){setHint('背面カメラを起動できません。閉じて開き直してください。');captureBusy(E,false);return}
- if(experience!==E)return;E.capturing=false;E.acquired=false;resetPose();captureBusy(E,false);show($('captureControls'),false);show($('experienceControls'));show(scene,!E.ar);setHint(E.ar?'封筒2枚を上下に揃え、四隅まで映してください':'上下で写真・左右で回転')}
+ if(experience!==E)return;E.capturing=false;E.acquired=false;resetPose();captureBusy(E,false);show($('captureControls'),false);show($('experienceControls'));show(scene,!E.ar);setHint(E.ar?'封筒2枚を揃え、四隅を映してください（縦・横OK）':'上下で写真・左右で回転')}
 $('albumAdd').onclick=async()=>{const E=experience;if(!session.write||!E||E.capturing)return;E.capturing=true;seq++;detectBusy=false;show(scene,false);show($('albumAdd'),false);show($('experienceControls'),false);show($('captureControls'));captureBusy(E,true);
  try{if(!E.ar||!stream)await requestLens(E,'environment');if(experience!==E)return;setHint('撮影したいものにカメラを向けてください')}catch(e){if(experience!==E)return;toast('カメラを開けません。権限を確認してください');captureBusy(E,false);if(!E.ar){await finishCapture();$('captureInput').click();return}}finally{if(experience===E)captureBusy(E,false)}};
 $('captureCancel').onclick=finishCapture;

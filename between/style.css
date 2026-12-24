@@ -68,3 +68,6 @@
 #captureFlip{display:flex;flex-direction:column;gap:0;border:1px solid #ffffff75;background:#172a35aa;border-radius:50%;color:#fff;width:58px;height:58px;min-height:58px;padding:3px;margin:auto;line-height:1}
 #captureFlip span{font-family:system-ui,sans-serif;font-size:27px;line-height:1}
 #captureFlip small{font-size:10px;line-height:1.1}
+/* Keep the ink on a single composited surface while the camera pose settles. */
+.arLetter{will-change:transform;backface-visibility:hidden;contain:layout style}
+.arLetter .ink{transform:translateZ(0);backface-visibility:hidden}

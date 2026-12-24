@@ -20,9 +20,9 @@ function detectPair(rgba,w,h,tracked=false){
  const lum=c=>(c[0]*77+c[1]*150+c[2]*29)/256;
  let best=null;const tested=new Set();
  function score(q){
-  const ar=area(q);if(ar<n*.035||ar>n*.88||q.some(p=>p.x<2||p.y<2||p.x>w-3||p.y>h-3))return;
+  const ar=area(q);if(ar<n*.022||ar>n*.88||q.some(p=>p.x<1||p.y<1||p.x>w-2||p.y>h-2))return;
   const width=(dist(q[0],q[1])+dist(q[2],q[3]))*.5,height=(dist(q[1],q[2])+dist(q[3],q[0]))*.5,ratio=width/height;
-  if((!tracked&&(q[0].x>q[1].x||q[0].y+q[1].y>q[2].y+q[3].y||q[1].x-q[0].x<.62*Math.abs(q[1].y-q[0].y)||q[2].x-q[3].x<.62*Math.abs(q[2].y-q[3].y)))||ratio<.33||ratio>1.75||Math.min(...q.map((p,i)=>dist(p,q[(i+1)%4])))<minor*.12)return;
+  if(ratio<.14||ratio>4.5||Math.min(...q.map((p,i)=>dist(p,q[(i+1)%4])))<minor*.065)return;
   const m=homography(q);if(!m)return;
   // Estimate the metric aspect after deprojecting the plane, rather than requiring its apparent screen aspect.
   const a=m[0]-w*.5*m[6],ay=m[3]-h*.5*m[6],bb=m[1]-w*.5*m[7],by=m[4]-h*.5*m[7];
@@ -31,7 +31,7 @@ function detectPair(rgba,w,h,tracked=false){
    if(nu<.001||nv<.001)continue;const orth=Math.abs(u.reduce((s,x,i)=>s+x*v[i],0)/(nu*nv)),aspect=nu/nv;
    metricError=Math.min(metricError,Math.abs(Math.log(aspect/.75))+.55*orth);
   }
-  if(metricError>.54)return;
+  if(metricError>.72)return;
   const key=q.map(p=>Math.round(p.x/4)+','+Math.round(p.y/4)).join(';');if(tested.has(key))return;tested.add(key);
   const uv=(side,t,d)=>side===0?[t,d]:side===1?[1-d,t]:side===2?[t,1-d]:[d,t];
   let edge=0,edgeSupport=0,sides=0;
@@ -77,8 +77,10 @@ function detectPair(rgba,w,h,tracked=false){
   comps.sort((a,b)=>b.tail-a.tail);for(let i=0;i<Math.min(comps.length,6);i++)for(let j=i+1;j<Math.min(comps.length,6);j++){const a=comps[i],b=comps[j];if(a.ar/b.ar>3.5||b.ar/a.ar>3.5)continue;const hh=hull(a.h.concat(b.h));if((a.tail+b.tail)/area(hh)>.76)consider(hh)}
  }
  // Search chromatic contrast, luminance, and both polarities. A blue envelope on a bright orange table is often darker in luminance.
- for(const arr of [rb,g,b,r,gc,sat]){const t=otsu(arr);if(t>3&&t<252){scan(arr,t,true);scan(arr,t,false)}if(best&&(best.seam!==null&&best.score>5.2||best.seam===null&&best.score>4.5))break;}
- if(!best||best.score<4.0){for(const arr of [rb,g,b,r]){const t=otsu(arr);for(const d of [-18,18]){const k=clamp(t+d,3,252);scan(arr,k,true);scan(arr,k,false)}if(best?.score>5.0)break}}
+ for(const arr of [rb,g,b,r,gc,sat]){const t=otsu(arr);if(t>3&&t<252){scan(arr,t,true);scan(arr,t,false)}if(best&&best.seam!==null&&best.score>5.7)break;}
+ if(!best||best.score<5.5){
+  for(const arr of [b,g,r,rb]){const t=otsu(arr);for(const k of [...new Set([t+18,t+36,t+54,175,195,215].map(v=>clamp(v,3,252)))]){scan(arr,k,true);if(best?.score>5.7&&best.seam!==null)break}if(best?.score>5.7&&best.seam!==null)break}
+ }
  // Refine each straight edge by looking for colour contrast on its normal; robustly fit the line.
  if(best){const original=best,m=homography(original.q),lines=[];
   for(let side=0;side<4;side++){const pts=[],uv=(t,d)=>side===0?[t,d]:side===1?[1-d,t]:side===2?[t,1-d]:[d,t];
@@ -94,14 +96,14 @@ function detectPair(rgba,w,h,tracked=false){
 
 function detect(rgba,w,h,mode='pair'){
  if(mode==='pair'||mode==='pair-tracked')return detectPair(rgba,w,h,mode==='pair-tracked');
- const n=w*h,g=new Uint8Array(n),sat=new Uint8Array(n);for(let i=0;i<n;i++){let r=rgba[4*i],gg=rgba[4*i+1],b=rgba[4*i+2];g[i]=(r*77+gg*150+b*29)>>8;sat[i]=Math.max(r,gg,b)-Math.min(r,gg,b)}
+ const n=w*h,g=new Uint8Array(n),sat=new Uint8Array(n),neutral=new Uint8Array(n),red=new Uint8Array(n);for(let i=0;i<n;i++){let r=rgba[4*i],gg=rgba[4*i+1],b=rgba[4*i+2];g[i]=(r*77+gg*150+b*29)>>8;sat[i]=Math.max(r,gg,b)-Math.min(r,gg,b);neutral[i]=Math.min(r,gg,b);red[i]=r}
  function sample(arr,p){const x=clamp(p.x,0,w-2),y=clamp(p.y,0,h-2),i=x|0,j=y|0,fx=x-i,fy=y-j,k=j*w+i;return arr[k]*(1-fx)*(1-fy)+arr[k+1]*fx*(1-fy)+arr[k+w]*(1-fx)*fy+arr[k+w+1]*fx*fy}
  let best=null;
  function score(q){
   if(mode==='pair'&&((q[0].y+q[1].y)>(q[2].y+q[3].y)||q[0].x>q[1].x))return;
   const a=area(q);if(a<n*.045||a>n*.82||q.some(p=>p.x<2||p.y<2||p.x>w-3||p.y>h-3))return;
   const width=(dist(q[0],q[1])+dist(q[2],q[3]))/2,height=(dist(q[1],q[2])+dist(q[3],q[0]))/2,ratio=width/height;
-  if(ratio<.49||ratio>1.12||Math.min(...q.map((p,i)=>dist(p,q[(i+1)%4])))<Math.min(w,h)*.12)return;
+  if(ratio<.14||ratio>4.0||Math.min(...q.map((p,i)=>dist(p,q[(i+1)%4])))<Math.min(w,h)*.075)return;
   const m=homography(q);if(!m)return;
   // Require a coherent outside/inside contrast along all edges instead of accepting arbitrary quadrilaterals.
   let edge=0,validEdges=0;
@@ -132,22 +134,27 @@ function detect(rgba,w,h,mode='pair'){
   if(!best||value>best.score)best={q,score:value,...detail};
  }
  function consider(q,hullPoints){if(q.length!==4)return;for(let i=0;i<4;i++)score(q.slice(i).concat(q.slice(0,i)));
- if(mode==='paper'&&hullPoints){let rect=null,arMin=Infinity;for(let i=0;i<hullPoints.length;i++){const a=hullPoints[i],b=hullPoints[(i+1)%hullPoints.length],d=dist(a,b);if(d<8)continue;const ux=(b.x-a.x)/d,uy=(b.y-a.y)/d,vx=-uy,vy=ux;let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;for(const p of hullPoints){const u=p.x*ux+p.y*uy,v=p.x*vx+p.y*vy;x0=Math.min(x0,u);x1=Math.max(x1,u);y0=Math.min(y0,v);y1=Math.max(y1,v)}const ar=(x1-x0)*(y1-y0);if(ar<arMin){arMin=ar;rect=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]].map(([u,v])=>({x:u*ux+v*vx,y:u*uy+v*vy}))}}
- if(rect&&area(hullPoints)/arMin>.88){const original=best;for(let i=0;i<4;i++)score(rect.slice(i).concat(rect.slice(0,i)));if(best&&best!==original)best.score+=.10}
+ if(mode==='paper'&&hullPoints){
+  // The scallops round off the corners. Intersect the long supporting hull edges,
+  // so the writing surface is a perspective trapezoid rather than a bounding box.
+  const lines=q.map((p,i)=>{const n=q[(i+1)%4],D=dist(p,n);let bestEdge=null;for(let j=0;j<hullPoints.length;j++){const u=hullPoints[j],v=hullPoints[(j+1)%hullPoints.length],L=dist(u,v);if(L<D*.15)continue;const align=((n.x-p.x)*(v.x-u.x)+(n.y-p.y)*(v.y-u.y))/(D*L);if(align<.93)continue;const cx=(u.x+v.x)/2,cy=(u.y+v.y)/2,t=((cx-p.x)*(n.x-p.x)+(cy-p.y)*(n.y-p.y))/(D*D),off=Math.abs(cross(p,n,{x:cx,y:cy}))/D;if(t<.04||t>.96||off>D*.13)continue;const score=L/D-.6*off/D+.25*align;if(!bestEdge||score>bestEdge.score)bestEdge={line:[(v.y-u.y)/L,(u.x-v.x)/L,((v.y-u.y)*u.x+(u.x-v.x)*u.y)/L],score}}return bestEdge?.line||null});
+  if(lines.every(Boolean)){const outer=lines.map((l,i)=>{const a=lines[(i+3)%4],det=a[0]*l[1]-l[0]*a[1];return Math.abs(det)<.05?null:{x:(a[2]*l[1]-l[2]*a[1])/det,y:(a[0]*l[2]-l[0]*a[2])/det}});if(outer.every(Boolean)&&outer.every((p,i)=>dist(p,q[i])<Math.min(w,h)*.14)&&area(outer)/area(hullPoints)>.96&&area(outer)/area(hullPoints)<1.20){const old=best;for(let i=0;i<4;i++)score(outer.slice(i).concat(outer.slice(0,i)));if(best!==old&&best)best.score+=.25}}
+  let rect=null,arMin=Infinity;for(let i=0;i<hullPoints.length;i++){const a=hullPoints[i],b=hullPoints[(i+1)%hullPoints.length],d=dist(a,b);if(d<8)continue;const ux=(b.x-a.x)/d,uy=(b.y-a.y)/d,vx=-uy,vy=ux;let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;for(const p of hullPoints){const u=p.x*ux+p.y*uy,v=p.x*vx+p.y*vy;x0=Math.min(x0,u);x1=Math.max(x1,u);y0=Math.min(y0,v);y1=Math.max(y1,v)}const ar=(x1-x0)*(y1-y0);if(ar<arMin){arMin=ar;rect=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]].map(([u,v])=>({x:u*ux+v*vx,y:u*uy+v*vy}))}}
+ if(rect&&area(hullPoints)/arMin>.92&&Math.min(dist(q[0],q[1]),dist(q[2],q[3]))/Math.max(dist(q[0],q[1]),dist(q[2],q[3]))>.90&&Math.min(dist(q[1],q[2]),dist(q[3],q[0]))/Math.max(dist(q[1],q[2]),dist(q[3],q[0]))>.90){const original=best;for(let i=0;i<4;i++)score(rect.slice(i).concat(rect.slice(0,i)));if(best&&best!==original)best.score-=.15}
  }
 }
  const queue=new Int32Array(n),seen=new Uint8Array(n),mins=new Int32Array(h),maxs=new Int32Array(h);
  const base=otsu(g),thresholds=[base,base*.75,base*.56,base*.38,base+18].map(t=>clamp(t|0,28,225));
- for(const t of [...new Set(thresholds)]){
+ for(const [arr,t] of [[g,base],[red,175],[neutral,175],[g,185],[red,195],[neutral,195],...[...new Set(thresholds)].map(t=>[g,t]),...[g,red,neutral].flatMap(v=>[155,175,185,195,210,225].map(t=>[v,t]))]){
   seen.fill(0);const comps=[];
-  for(let i=0;i<n;i++){if(seen[i]||g[i]<t)continue;let head=0,tail=1;queue[0]=i;seen[i]=1;mins.fill(w);maxs.fill(-1);let minY=h,maxY=0;
+  for(let i=0;i<n;i++){if(seen[i]||arr[i]<t)continue;let head=0,tail=1;queue[0]=i;seen[i]=1;mins.fill(w);maxs.fill(-1);let minY=h,maxY=0;
    while(head<tail){const k=queue[head++],x=k%w,y=k/w|0;mins[y]=Math.min(mins[y],x);maxs[y]=Math.max(maxs[y],x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);
-    for(const v of [x?k-1:-1,x<w-1?k+1:-1,y?k-w:-1,y<h-1?k+w:-1])if(v>=0&&!seen[v]&&g[v]>=t){seen[v]=1;queue[tail++]=v}}
+    for(const v of [x?k-1:-1,x<w-1?k+1:-1,y?k-w:-1,y<h-1?k+w:-1])if(v>=0&&!seen[v]&&arr[v]>=t){seen[v]=1;queue[tail++]=v}}
    if(tail<n*.025||tail>n*.94)continue;const pts=[];for(let y=minY;y<=maxY;y++)if(maxs[y]>=0){pts.push({x:mins[y],y});if(maxs[y]>mins[y])pts.push({x:maxs[y],y})}const hh=hull(pts),q=reduceQuad(hh),ar=area(q);if(q.length!==4||ar<1||tail/ar<.62||ar/area(hh)<.84)continue;consider(q,hh);comps.push({h:hh,ar,tail})
   }
   // A tiny dark seam can split two otherwise touching envelopes into separate components.
   if(mode==='pair')for(let a=0;a<Math.min(8,comps.length);a++)for(let b=a+1;b<Math.min(8,comps.length);b++){let A=comps[a],B=comps[b];if(A.ar/B.ar<.56||A.ar/B.ar>1.8)continue;const hh=hull(A.h.concat(B.h)),q=reduceQuad(hh),ar=area(q);if(q.length===4&&(A.tail+B.tail)/ar>.82&&ar/area(hh)>.91)consider(q)}
-  
+  if(mode==='paper'&&best?.rules>=10&&best.score>3.5)break;
  }
  if(best&&mode==='pair'){
   const original=best,m=homography(original.q),lines=[];
