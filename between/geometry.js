@@ -10,7 +10,90 @@ function homography(q){const[a,b,c,d]=q,dx1=b.x-c.x,dx2=d.x-c.x,dx3=a.x-b.x+c.x-
 function project(m,x,y){const z=m[6]*x+m[7]*y+1;return{x:(m[0]*x+m[1]*y+m[2])/z,y:(m[3]*x+m[4]*y+m[5])/z}}
 function matrix(q,w,h){const m=homography(q);if(!m)return '';return 'matrix3d('+[m[0]/w,m[3]/w,0,m[6]/w,m[1]/h,m[4]/h,0,m[7]/h,0,0,1,0,m[2],m[5],0,1].join(',')+')'}
 function otsu(g){let hist=new Uint32Array(256),sum=0;for(const v of g){hist[v]++;sum+=v}let c=0,p=0,best=-1,t=100;for(let i=0;i<255;i++){c+=hist[i];p+=i*hist[i];if(!c||c===g.length)continue;const v=c*(g.length-c)*(p/c-(sum-p)/(g.length-c))**2;if(v>best){best=v;t=i}}return t}
+// Colour-independent quadrilateral detector. The seam is supporting evidence, not a prerequisite.
+function detectPair(rgba,w,h){
+ const n=w*h,minor=Math.min(w,h),channels=[new Uint8Array(n),new Uint8Array(n),new Uint8Array(n),new Uint8Array(n),new Uint8Array(n),new Uint8Array(n)];
+ const [g,r,gc,b,rb,sat]=channels;
+ for(let i=0;i<n;i++){const j=i*4,R=rgba[j],G=rgba[j+1],B=rgba[j+2];r[i]=R;gc[i]=G;b[i]=B;g[i]=(77*R+150*G+29*B)>>8;rb[i]=Math.round(127+(B-R)*.5);sat[i]=Math.max(R,G,B)-Math.min(R,G,B)}
+ function rgb(p){let x=clamp(p.x,0,w-2),y=clamp(p.y,0,h-2),i=x|0,j=y|0,a=x-i,c=y-j,k=(j*w+i)*4;return [0,1,2].map(d=>(rgba[k+d]*(1-a)+rgba[k+4+d]*a)*(1-c)+(rgba[k+w*4+d]*(1-a)+rgba[k+w*4+4+d]*a)*c)}
+ const delta=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])/Math.sqrt(3);
+ const lum=c=>(c[0]*77+c[1]*150+c[2]*29)/256;
+ let best=null;const tested=new Set();
+ function score(q){
+  const ar=area(q);if(ar<n*.035||ar>n*.88||q.some(p=>p.x<2||p.y<2||p.x>w-3||p.y>h-3))return;
+  const width=(dist(q[0],q[1])+dist(q[2],q[3]))*.5,height=(dist(q[1],q[2])+dist(q[3],q[0]))*.5,ratio=width/height;
+  if(q[0].x>q[1].x||q[0].y+q[1].y>q[2].y+q[3].y||q[1].x-q[0].x<.62*Math.abs(q[1].y-q[0].y)||q[2].x-q[3].x<.62*Math.abs(q[2].y-q[3].y)||ratio<.33||ratio>1.75||Math.min(...q.map((p,i)=>dist(p,q[(i+1)%4])))<minor*.12)return;
+  const m=homography(q);if(!m)return;
+  // Estimate the metric aspect after deprojecting the plane, rather than requiring its apparent screen aspect.
+  const a=m[0]-w*.5*m[6],ay=m[3]-h*.5*m[6],bb=m[1]-w*.5*m[7],by=m[4]-h*.5*m[7];
+  let metricError=Infinity;for(const f of [.64,.85,1.1,1.42].map(v=>v*Math.max(w,h))){
+   const u=[a/f,ay/f,m[6]],v=[bb/f,by/f,m[7]],nu=Math.hypot(...u),nv=Math.hypot(...v);
+   if(nu<.001||nv<.001)continue;const orth=Math.abs(u.reduce((s,x,i)=>s+x*v[i],0)/(nu*nv)),aspect=nu/nv;
+   metricError=Math.min(metricError,Math.abs(Math.log(aspect/.75))+.55*orth);
+  }
+  if(metricError>.54)return;
+  const key=q.map(p=>Math.round(p.x/4)+','+Math.round(p.y/4)).join(';');if(tested.has(key))return;tested.add(key);
+  const uv=(side,t,d)=>side===0?[t,d]:side===1?[1-d,t]:side===2?[t,1-d]:[d,t];
+  let edge=0,edgeSupport=0,sides=0;
+  for(let side=0;side<4;side++){let total=0,support=0;for(let j=1;j<=16;j++){const t=j/17,inside=rgb(project(m,...uv(side,t,.028))),outside=rgb(project(m,...uv(side,t,-.028))),value=delta(inside,outside);total+=Math.min(70,value);if(value>=8)support++}
+   edge+=total/16;edgeSupport+=support/16;if(support>=9)sides++}
+  if(sides<3||edgeSupport<2.65||edge<40)return;
+  // A plain envelope can be any colour. Reject clutter using local texture (not absolute brightness/saturation).
+  let noisy=0,interior=0,totalDiff=0;for(let yi=1;yi<18;yi++)for(let xi=1;xi<14;xi++){let x=.06+xi*.88/14,y=.04+yi*.92/18;if(Math.abs(y-.5)<.055)continue;
+   const c=rgb(project(m,x,y)),dx=delta(c,rgb(project(m,x+.013,y))),dy=delta(c,rgb(project(m,x,y+.013))),d=Math.max(dx,dy);interior++;totalDiff+=Math.min(d,45);if(d>16)noisy++}
+  if(noisy/interior>.15||totalDiff/interior>10.5)return;
+  // The floral paper has coloured/printed border ornamentation and scallops.
+  // Measure local colour changes close to the perimeter, not the actual colour.
+  let borderNoisy=0,borderN=0,borderDiff=0;
+  for(let side=0;side<4;side++)for(let j=1;j<=27;j++)for(const inset of [.05,.09,.13]){
+   const t=j/28,c=rgb(project(m,...uv(side,t,inset))),along=rgb(project(m,...uv(side,t+.018,inset))),across=rgb(project(m,...uv(side,t,inset+.018))),d=Math.max(delta(c,along),delta(c,across));
+   borderN++;borderDiff+=Math.min(45,d);if(d>14)borderNoisy++}
+  if(borderNoisy/borderN>.18||borderDiff/borderN>10)return;
+
+  // Seam can be a thin shadow, bright gap, or invisible. Search a wider rectified centre band.
+  let seam={val:0,support:0,strength:0,y:.5};for(let y=.40;y<=.60;y+=.006){let support=0,strength=0;for(let j=0;j<32;j++){let x=.06+j*.88/31,mid=rgb(project(m,x,y)),upper=rgb(project(m,x,y-.009)),lower=rgb(project(m,x,y+.009)),peak=Math.max(delta(mid,upper),delta(mid,lower),delta(upper,lower));if(peak>5)support++;strength+=Math.min(24,peak)}
+   const val=support/32*.75+strength/32/24*.25-Math.abs(y-.5)*.5;if(val>seam.val)seam={val,support:support/32,strength:strength/32,y}}
+  const hasSeam=seam.support>=.48&&seam.strength>=4.5;
+  // Without seam evidence, demand a clearer geometric fit and stronger consistent exterior.
+  if(!hasSeam&&(metricError>.36||sides<4||edgeSupport<3.15||edge<55||noisy/interior>.10||totalDiff/interior>7))return;
+  const value=2.4*(edgeSupport/4)+Math.min(edge/160,1.5)+Math.max(0,1-metricError*2)+Math.min(ar/n,.65)*.35+(hasSeam?1.25+seam.val:0)-noisy/interior*2-totalDiff/interior*.055;
+  if(!best||value>best.score)best={q,score:value,seam:hasSeam?seam.y:null,support:seam.support,metricError,edgeSupport};
+ }
+ function consider(hh){if(hh.length<4)return;const q=reduceQuad(hh);if(q.length!==4||area(q)/area(hh)<.82)return;for(let i=0;i<4;i++)score(q.slice(i).concat(q.slice(0,i)))}
+ const seen=new Uint8Array(n),queue=new Int32Array(n),mins=new Int32Array(h),maxs=new Int32Array(h);
+ function scan(arr,t,high){
+  seen.fill(0);const comps=[];
+  const inside=v=>high?v>=t:v<=t;
+  for(let i=0;i<n;i++){if(seen[i]||!inside(arr[i]))continue;
+   let head=0,tail=1,minY=h,maxY=0;queue[0]=i;seen[i]=1;mins.fill(w);maxs.fill(-1);
+   while(head<tail){const k=queue[head++],x=k%w,y=k/w|0;if(x<mins[y])mins[y]=x;if(x>maxs[y])maxs[y]=x;if(y<minY)minY=y;if(y>maxY)maxY=y;
+    let j=k-1;if(x>0&&!seen[j]&&inside(arr[j])){seen[j]=1;queue[tail++]=j}j=k+1;if(x+1<w&&!seen[j]&&inside(arr[j])){seen[j]=1;queue[tail++]=j}j=k-w;if(y>0&&!seen[j]&&inside(arr[j])){seen[j]=1;queue[tail++]=j}j=k+w;if(y+1<h&&!seen[j]&&inside(arr[j])){seen[j]=1;queue[tail++]=j}
+   }
+   if(tail<n*.018||tail>n*.94)continue;
+   const pts=[];for(let y=minY;y<=maxY;y++)if(maxs[y]>=0){pts.push({x:mins[y],y});if(maxs[y]>mins[y])pts.push({x:maxs[y],y})}const hh=hull(pts);if(hh.length<4)continue;const ar=area(hh);if(ar<1||tail/ar<.67)continue;
+   consider(hh);comps.push({h:hh,ar,tail});
+  }
+  // A visible seam may split the two envelopes. Their image areas can differ substantially under tilt.
+  comps.sort((a,b)=>b.tail-a.tail);for(let i=0;i<Math.min(comps.length,6);i++)for(let j=i+1;j<Math.min(comps.length,6);j++){const a=comps[i],b=comps[j];if(a.ar/b.ar>3.5||b.ar/a.ar>3.5)continue;const hh=hull(a.h.concat(b.h));if((a.tail+b.tail)/area(hh)>.76)consider(hh)}
+ }
+ // Search chromatic contrast, luminance, and both polarities. A blue envelope on a bright orange table is often darker in luminance.
+ for(const arr of [rb,g,b,r,gc,sat]){const t=otsu(arr);if(t>3&&t<252){scan(arr,t,true);scan(arr,t,false)}if(best&&(best.seam!==null&&best.score>5.2||best.seam===null&&best.score>4.5))break;}
+ if(!best||best.score<4.0){for(const arr of [rb,g,b,r]){const t=otsu(arr);for(const d of [-18,18]){const k=clamp(t+d,3,252);scan(arr,k,true);scan(arr,k,false)}if(best?.score>5.0)break}}
+ // Refine each straight edge by looking for colour contrast on its normal; robustly fit the line.
+ if(best){const original=best,m=homography(original.q),lines=[];
+  for(let side=0;side<4;side++){const pts=[],uv=(t,d)=>side===0?[t,d]:side===1?[1-d,t]:side===2?[t,1-d]:[d,t];
+   for(let j=2;j<=22;j++){const t=j/24;let pick=null;for(let o=-.20;o<=.07;o+=.004){const c=delta(rgb(project(m,...uv(t,o+.006))),rgb(project(m,...uv(t,o-.006)))),val=c-Math.abs(o)*45;if(c>=8&&(!pick||val>pick.val))pick={...project(m,...uv(t,o)),val}}if(pick)pts.push(pick)}
+   if(pts.length<12)break;
+   let inliers=[];for(let i=0;i<pts.length;i++)for(let j=i+5;j<pts.length;j++){const a=pts[i],b=pts[j],D=dist(a,b);if(D<minor*.12)continue;const set=pts.filter(p=>Math.abs(cross(a,b,p))/D<Math.max(2,minor*.006));if(set.length>inliers.length)inliers=set}
+   if(inliers.length<12)break;const horizontal=side===0||side===2;let mx=0,my=0;for(const v of inliers){mx+=(horizontal?v.x:v.y)/inliers.length;my+=(horizontal?v.y:v.x)/inliers.length}let num=0,den=0;for(const v of inliers){const x=(horizontal?v.x:v.y)-mx,y=(horizontal?v.y:v.x)-my;num+=x*y;den+=x*x}const slope=num/Math.max(1,den),intercept=my-slope*mx;lines.push(horizontal?[-slope,1,intercept]:[1,-slope,intercept]);
+  }
+  if(lines.length===4){const q=lines.map((l,i)=>{const a=lines[(i+3)%4],d=a[0]*l[1]-l[0]*a[1];return Math.abs(d)<.001?null:{x:(a[2]*l[1]-l[2]*a[1])/d,y:(a[0]*l[2]-l[0]*a[2])/d}});if(q.every(Boolean)&&q.every((p,i)=>dist(p,original.q[i])<minor*.23)){best=null;tested.clear();score(q);if(!best||best.score<original.score*.80)best=original}}
+ }
+ return best;
+}
+
 function detect(rgba,w,h,mode='pair'){
+ if(mode==='pair')return detectPair(rgba,w,h);
  const n=w*h,g=new Uint8Array(n),sat=new Uint8Array(n);for(let i=0;i<n;i++){let r=rgba[4*i],gg=rgba[4*i+1],b=rgba[4*i+2];g[i]=(r*77+gg*150+b*29)>>8;sat[i]=Math.max(r,gg,b)-Math.min(r,gg,b)}
  function sample(arr,p){const x=clamp(p.x,0,w-2),y=clamp(p.y,0,h-2),i=x|0,j=y|0,fx=x-i,fy=y-j,k=j*w+i;return arr[k]*(1-fx)*(1-fy)+arr[k+1]*fx*(1-fy)+arr[k+w]*(1-fx)*fy+arr[k+w+1]*fx*fy}
  let best=null;
@@ -93,3 +176,4 @@ function project3(p,x,y,z){const v=add(p.t,add(mul(p.a,x),add(mul(p.b,y),mul(p.z
 function virtualPose(w,h){const angle=1.00,a=[1,0,0],b=[0,Math.cos(angle),-Math.sin(angle)],z=[0,-Math.sin(angle),-Math.cos(angle)],f=Math.max(w,h)*.95;return {a,b,z,t:[0,.50,3.3],f,cx:w/2,cy:h/2}}
 root.BetweenGeometry={detect,homography,project,matrix,pose,project3,virtualPose};
 })(typeof self!=='undefined'?self:globalThis);
+
