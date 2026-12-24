@@ -161,20 +161,31 @@ function revealOlder(delta){const E=experience;if(E?.type!=='album')return;const
 function drawAlbum(now,p){
  const E=experience,count=sceneNodes.length,W=innerWidth,H=innerHeight;
  E.scrollOffset=(E.scrollOffset||0)*.82;const angle=phase,step=2*Math.PI/3.4,pitch=.222,base=.15;
- const radiusAt=i=>.25+.54*Math.max(0,Math.min(1,(count-1-i)/Math.max(1,count-1)));
+ const fitCount=Math.max(1,Math.min(10,E.list.length)),fitTop=base+(fitCount-1)*pitch;
+ const radiusAtLevel=level=>.25+.54*clamp(level/Math.max(1,fitCount-1),0,1);
  const maxScale=E.ar?Math.min(1,p.t[2]/2.6):Math.min(1.30,H/W*1.55);
- // Upright outward-facing cards on an expanding helix: narrow at the base, wider at the newest end.
- function position(i,scale,fit=false){const theta=i*step+angle,r=radiusAt(i);return {theta,x:Math.cos(theta)*r*scale,y:Math.sin(theta)*r*scale,z:(base+(count-1-i)*pitch+(fit?0:E.scrollOffset))*scale}}
+ // Fit the first ten only. Extra turns keep the same physical pitch and card size.
+ function position(i,scale,fit=false){const level=(fit?fitCount:count)-1-i,theta=i*step+angle,r=radiusAtLevel(level);return {theta,x:Math.cos(theta)*r*scale,y:Math.sin(theta)*r*scale,z:(base+level*pitch+(fit?0:E.scrollOffset))*scale}}
+ // Beyond the initial viewing volume, continue the projection linearly from its top.
+ // This keeps an arbitrarily long spiral from crossing the camera's near plane or shrinking.
+ function extended(x,y,z,centerZ,scale){
+  const top=fitTop*scale,extra=Math.max(0,centerZ-top),q=G.project3(p,x,y,z-extra);
+  if(!q||!extra)return q;
+  const a=G.project3(p,0,0,top),b=G.project3(p,0,0,top-pitch*scale);
+  if(!a||!b)return q;
+  const unit=extra/(pitch*scale),minRise=p.f*.13*scale/Math.max(.1,a.depth);
+  return {...q,x:q.x+clamp(a.x-b.x,-minRise*.65,minRise*.65)*unit,y:q.y-Math.max(minRise,b.y-a.y)*unit};
+ }
  function quad(i,scale,fit=false){const a=position(i,scale,fit),c=Math.cos(a.theta),s=Math.sin(a.theta),cw=.46*scale,ch=.40*scale,tilt=.32;
-  return [[-1,1],[1,1],[1,-1],[-1,-1]].map(([u,v])=>G.project3(p,a.x+u*cw*.5*s-v*ch*.5*tilt*c,a.y-u*cw*.5*c-v*ch*.5*tilt*s,a.z+v*ch*.5*Math.sqrt(1-tilt*tilt)))}
+  return [[-1,1],[1,1],[1,-1],[-1,-1]].map(([u,v])=>extended(a.x+u*cw*.5*s-v*ch*.5*tilt*c,a.y-u*cw*.5*c-v*ch*.5*tilt*s,a.z+v*ch*.5*Math.sqrt(1-tilt*tilt),a.z,scale))}
  function facing(theta){const c=Math.cos(theta),s=Math.sin(theta),n=p.a.map((x,i)=>x*c+p.b[i]*s);return -(n[0]*p.t[0]+n[1]*p.t[1]+n[2]*p.t[2])/(Math.hypot(...p.t)||1)}
- // Scale once per pose, with smoothing. Use all cards for sizing so rotating to the back does not jump.
- let want=maxScale;for(let j=0;j<30;j++){let ok=true;for(let i=0;i<count;i++){const q=quad(i,want,true);if(q.some(v=>!v||v.x<8||v.x>W-8||v.y<Math.min(90,H*.12)||v.y>H-76)){ok=false;break}}if(ok||want<maxScale*.045)break;want*=.90}
+ // The fitting envelope is always the same ten-card reference, regardless of how many are revealed.
+ let want=maxScale;for(let j=0;j<30;j++){let ok=true;for(let i=0;i<fitCount;i++){const q=quad(i,want,true);if(q.some(v=>!v||v.x<8||v.x>W-8||v.y<Math.min(90,H*.12)||v.y>H-76)){ok=false;break}}if(ok||want<maxScale*.045)break;want*=.90}
  E.fitScale=E.fitScale==null?want:E.fitScale*.88+want*.12;const scale=E.fitScale;
  const C=sceneCanvas.getContext('2d');const dpr=Math.min(2,devicePixelRatio||1);if(sceneCanvas.width!==Math.round(W*dpr)||sceneCanvas.height!==Math.round(H*dpr)){sceneCanvas.width=Math.round(W*dpr);sceneCanvas.height=Math.round(H*dpr)}C.setTransform(dpr,0,0,dpr,0,0);C.clearRect(0,0,W,H);
  if(count>1){
   const samples=Math.max(96,count*30),points=[];
-  for(let k=0;k<=samples;k++){const u=k/samples*(count-1),theta=u*step+angle,r=radiusAt(u),z=base+(count-1-u)*pitch+E.scrollOffset;const v=G.project3(p,Math.cos(theta)*r*scale,Math.sin(theta)*r*scale,z*scale);if(v)points.push({...v,t:k/samples})}
+  for(let k=0;k<=samples;k++){const u=k/samples*(count-1),theta=u*step+angle,r=radiusAtLevel(count-1-u),z=(base+(count-1-u)*pitch+E.scrollOffset)*scale;const v=extended(Math.cos(theta)*r*scale,Math.sin(theta)*r*scale,z,z,scale);if(v)points.push({...v,t:k/samples})}
   // A silver-blue silk filament, softly luminous on the near side and almost transparent behind.
   const depthMin=Math.min(...points.map(v=>v.depth)),depthMax=Math.max(...points.map(v=>v.depth)),span=Math.max(.01,depthMax-depthMin);
   C.lineCap='round';C.lineJoin='round';C.setLineDash([]);
@@ -189,11 +200,11 @@ function drawAlbum(now,p){
  for(let i=0;i<count;i++){const {node,addedAt}=sceneNodes[i],a=position(i,scale),q=quad(i,scale),face=facing(a.theta);
   // Back faces are not readable. Walking around the target reveals the other photos.
   const signed=q.every(Boolean)?q.reduce((sum,v,j)=>sum+v.x*q[(j+1)%4].y-v.y*q[(j+1)%4].x,0):0;const overhead=Math.hypot(p.a[2],p.b[2])<.38,visibleFace=overhead?Math.max(.09,face):face;const opacity=clamp((visibleFace-.015)*7,0,1)*clamp((now-addedAt)/350,0,1);
-  if(q.some(v=>!v)||visibleFace<=.015||signed<=5||opacity<=0){node.style.visibility='hidden';node.tabIndex=-1;continue}
+  if(q.some(v=>!v)||q.every(v=>v.y<-12)||q.every(v=>v.y>H+12)||q.every(v=>v.x<-12)||q.every(v=>v.x>W+12)||visibleFace<=.015||signed<=5||opacity<=0){node.style.visibility='hidden';node.tabIndex=-1;continue}
   node.style.visibility='visible';node.tabIndex=0;node.style.transform=G.matrix(q,240,210);const depth=q.reduce((n,v)=>n+v.depth,0)/4;node.style.zIndex=String(Math.max(1,Math.round(5000-depth*1000)));node.style.opacity=String(opacity)
  }
  // A separate hit target above the newest photo; it is never mirrored or occluded by a rear card.
- const add=$('albumAdd'),a=G.project3(p,0,0,(base+Math.max(0,count-1)*pitch+.33)*scale);const can=session.write&&a&&!E.capturing;
+ const add=$('albumAdd'),topZ=(base+Math.max(0,count-1)*pitch+.33+E.scrollOffset)*scale,a=extended(0,0,topZ,topZ,scale);const can=session.write&&a&&!E.capturing;
  show(add,!!can);if(can){add.style.left=clamp(a.x,28,W-28)+'px';add.style.top=clamp(a.y,112,H-100)+'px'}
 }
 function frame(now){
