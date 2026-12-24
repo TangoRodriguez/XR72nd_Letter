@@ -11,7 +11,7 @@ function project(m,x,y){const z=m[6]*x+m[7]*y+1;return{x:(m[0]*x+m[1]*y+m[2])/z,
 function matrix(q,w,h){const m=homography(q);if(!m)return '';return 'matrix3d('+[m[0]/w,m[3]/w,0,m[6]/w,m[1]/h,m[4]/h,0,m[7]/h,0,0,1,0,m[2],m[5],0,1].join(',')+')'}
 function otsu(g){let hist=new Uint32Array(256),sum=0;for(const v of g){hist[v]++;sum+=v}let c=0,p=0,best=-1,t=100;for(let i=0;i<255;i++){c+=hist[i];p+=i*hist[i];if(!c||c===g.length)continue;const v=c*(g.length-c)*(p/c-(sum-p)/(g.length-c))**2;if(v>best){best=v;t=i}}return t}
 // Colour-independent quadrilateral detector. The seam is supporting evidence, not a prerequisite.
-function detectPair(rgba,w,h){
+function detectPair(rgba,w,h,tracked=false){
  const n=w*h,minor=Math.min(w,h),channels=[new Uint8Array(n),new Uint8Array(n),new Uint8Array(n),new Uint8Array(n),new Uint8Array(n),new Uint8Array(n)];
  const [g,r,gc,b,rb,sat]=channels;
  for(let i=0;i<n;i++){const j=i*4,R=rgba[j],G=rgba[j+1],B=rgba[j+2];r[i]=R;gc[i]=G;b[i]=B;g[i]=(77*R+150*G+29*B)>>8;rb[i]=Math.round(127+(B-R)*.5);sat[i]=Math.max(R,G,B)-Math.min(R,G,B)}
@@ -22,7 +22,7 @@ function detectPair(rgba,w,h){
  function score(q){
   const ar=area(q);if(ar<n*.035||ar>n*.88||q.some(p=>p.x<2||p.y<2||p.x>w-3||p.y>h-3))return;
   const width=(dist(q[0],q[1])+dist(q[2],q[3]))*.5,height=(dist(q[1],q[2])+dist(q[3],q[0]))*.5,ratio=width/height;
-  if(q[0].x>q[1].x||q[0].y+q[1].y>q[2].y+q[3].y||q[1].x-q[0].x<.62*Math.abs(q[1].y-q[0].y)||q[2].x-q[3].x<.62*Math.abs(q[2].y-q[3].y)||ratio<.33||ratio>1.75||Math.min(...q.map((p,i)=>dist(p,q[(i+1)%4])))<minor*.12)return;
+  if((!tracked&&(q[0].x>q[1].x||q[0].y+q[1].y>q[2].y+q[3].y||q[1].x-q[0].x<.62*Math.abs(q[1].y-q[0].y)||q[2].x-q[3].x<.62*Math.abs(q[2].y-q[3].y)))||ratio<.33||ratio>1.75||Math.min(...q.map((p,i)=>dist(p,q[(i+1)%4])))<minor*.12)return;
   const m=homography(q);if(!m)return;
   // Estimate the metric aspect after deprojecting the plane, rather than requiring its apparent screen aspect.
   const a=m[0]-w*.5*m[6],ay=m[3]-h*.5*m[6],bb=m[1]-w*.5*m[7],by=m[4]-h*.5*m[7];
@@ -93,7 +93,7 @@ function detectPair(rgba,w,h){
 }
 
 function detect(rgba,w,h,mode='pair'){
- if(mode==='pair')return detectPair(rgba,w,h);
+ if(mode==='pair'||mode==='pair-tracked')return detectPair(rgba,w,h,mode==='pair-tracked');
  const n=w*h,g=new Uint8Array(n),sat=new Uint8Array(n);for(let i=0;i<n;i++){let r=rgba[4*i],gg=rgba[4*i+1],b=rgba[4*i+2];g[i]=(r*77+gg*150+b*29)>>8;sat[i]=Math.max(r,gg,b)-Math.min(r,gg,b)}
  function sample(arr,p){const x=clamp(p.x,0,w-2),y=clamp(p.y,0,h-2),i=x|0,j=y|0,fx=x-i,fy=y-j,k=j*w+i;return arr[k]*(1-fx)*(1-fy)+arr[k+1]*fx*(1-fy)+arr[k+w]*(1-fx)*fy+arr[k+w+1]*fx*fy}
  let best=null;
@@ -173,7 +173,8 @@ function pose(q,w,h,aspect=.75){
  return {a,b,z,t,f,cx,cy};
 }
 function project3(p,x,y,z){const v=add(p.t,add(mul(p.a,x),add(mul(p.b,y),mul(p.z,z))));if(v[2]<.08)return null;return {x:p.cx+p.f*v[0]/v[2],y:p.cy+p.f*v[1]/v[2],depth:v[2]}}
-function virtualPose(w,h){const angle=1.00,a=[1,0,0],b=[0,Math.cos(angle),-Math.sin(angle)],z=[0,-Math.sin(angle),-Math.cos(angle)],f=Math.max(w,h)*.95;return {a,b,z,t:[0,.50,3.3],f,cx:w/2,cy:h/2}}
+function virtualPose(w,h){const angle=1.10,a=[1,0,0],b=[0,Math.cos(angle),-Math.sin(angle)],z=[0,-Math.sin(angle),-Math.cos(angle)],f=Math.max(w,h)*.95;return {a,b,z,t:[0,.70,3.8],f,cx:w/2,cy:h/2}}
 root.BetweenGeometry={detect,homography,project,matrix,pose,project3,virtualPose};
 })(typeof self!=='undefined'?self:globalThis);
+
 

@@ -21,11 +21,24 @@ class Store {
  async saveDraft(v){const k=this.base+'draft:'+this.s.slot;return put(k,this.local?v:await encrypt(this.s.key,v,k))}
  async request(path,method='GET',body,prefer){if(!this.config?.url||!this.config?.key)throw Error('同期サーバーが未設定です');const headers={apikey:this.config.key,'Content-Type':'application/json','x-client-info':this.s.token};if(prefer)headers.Prefer=prefer;const r=await fetch(this.config.url+'/rest/v1/'+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',referrerPolicy:'no-referrer'});if(!r.ok)throw Error('同期に失敗しました ('+r.status+')');const t=await r.text();return t?JSON.parse(t):null}
  async authorize(){if(this.local)return;const rows=await this.request('between_capabilities?select=group_id,slot,can_write');if(rows.length!==1||rows[0].group_id!==this.s.group||rows[0].slot!==this.s.slot||rows[0].can_write!==this.s.write)throw Error('無効な専用リンクです');}
- async list(){
-  if(this.local)return ((await get(this.base+'docs'))||[]).filter(r=>this.s.write||r.kind==='photo'||r.kind==='profile'||r.owner!==this.s.slot);
-  const rows=await this.request('between_documents?group_id=eq.'+this.s.group+'&select=id,owner,kind,revision,payload,updated_at&order=updated_at.asc');
-  return Promise.all(rows.map(async r=>({...r,data:await decrypt(this.s.key,r.payload,this.s.group+':'+r.id+':'+r.owner+':'+r.kind)})))
+ async list({photos=true}={}){
+  if(this.local)return ((await get(this.base+'docs'))||[]).filter(r=>(photos||r.kind!=='photo')&&(this.s.write||r.kind==='photo'||r.kind==='profile'||r.owner!==this.s.slot));
+  const base='between_documents?group_id=eq.'+this.s.group,filter=photos?'':'&kind=neq.photo',rows=[];
+  // Fetch only lightweight revision metadata, paging beyond the REST default limit.
+  for(let offset=0;;offset+=200){const batch=await this.request(base+filter+'&select=id,owner,kind,revision,updated_at&order=owner.asc,id.asc&limit=200&offset='+offset);rows.push(...batch);if(batch.length<200)break}
+  this.memo??=new Map();const results=new Array(rows.length);let cursor=0;
+  const work=async()=>{while(cursor<rows.length){const i=cursor++,r=rows[i],key=this.base+'cache:'+this.s.slot+':'+r.owner+':'+r.id;
+    const mem=this.memo.get(key);if(mem?.revision===r.revision){results[i]=mem;continue}
+    let cached;try{cached=await get(key)}catch{}
+    if(cached?.revision!==r.revision){const full=await this.request(base+'&id=eq.'+encodeURIComponent(r.id)+'&owner=eq.'+r.owner+'&select=id,owner,kind,revision,payload,updated_at');if(!full?.length)continue;cached=full[0];try{await put(key,cached)}catch{}}
+    const data=await decrypt(this.s.key,cached.payload,this.s.group+':'+r.id+':'+r.owner+':'+r.kind);
+    const item={id:r.id,owner:r.owner,kind:r.kind,revision:cached.revision,updated_at:cached.updated_at,data};this.memo.set(key,item);results[i]=item;
+  }};
+  await Promise.all(Array.from({length:Math.min(4,rows.length)},work));
+  const current=new Set(rows.map(r=>this.base+'cache:'+this.s.slot+':'+r.owner+':'+r.id));for(const [k,v] of this.memo)if((photos||v.kind!=='photo')&&!current.has(k)){this.memo.delete(k);del(k).catch(()=>{})}
+  return results.filter(Boolean);
  }
+
  async save(id,kind,data,revision=null){
   if(!this.s.write)throw Error('閲覧リンクでは編集できません');
   const row={id,group_id:this.s.group,owner:this.s.slot,kind,revision:revision===null?1:revision+1,updated_at:new Date().toISOString()};
@@ -43,3 +56,4 @@ class Store {
 }
 root.BetweenStore={Store,parse,encrypt,decrypt,sha,b64,unb64,get,put,del};
 })(window);
+
